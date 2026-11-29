@@ -23,6 +23,10 @@ function fakeControl(): ControlService {
   return {
     gate,
     sessionKey: (project: string, sessionId: string) => ({ kind: 'session', project, sessionId }),
+    entry: {
+      acquire: (target: { context: { key: string }; sessionId: string }, phase: never) =>
+        gate.acquire({ kind: 'session', project: target.context.key, sessionId: target.sessionId }, phase),
+    },
   } as unknown as ControlService;
 }
 

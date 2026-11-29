@@ -23,6 +23,7 @@ export const STATES = {
   'states.phaseCompleting': () => 'completing',
   'states.phaseStopping': () => 'stopping',
   'states.phaseDeleting': () => 'deleting',
+  'states.phaseReadingSummary': () => 'reading the summary',
 
   // Client quota; the reset phrase is computed by the producer
   'states.noResetTime': () => 'no reset time was recorded',

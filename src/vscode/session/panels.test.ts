@@ -13,6 +13,7 @@ vi.mock('../../core/questions', async (importOriginal) => {
 });
 
 import type { SessionSnapshot } from '../../core/model';
+import { OperationGate } from '../../core/operationGate';
 import { sessionDir } from '../../core/paths';
 import { executionJson, questionItem } from '../../core/testHelpers';
 
@@ -134,7 +135,7 @@ function setup(root: string, current: SessionSnapshot | undefined = undefined) {
   const data = new Map<string, unknown>();
   const deps = {
     capability,
-    control: { showLog: vi.fn(), answerBlock: () => null, continueSession: vi.fn() },
+    control: { showLog: vi.fn(), answerBlock: () => null, continueSession: vi.fn(), gate: new OperationGate() },
     submitter: { pending: () => null },
     extensionUri: { fsPath: '/ext' },
     memento: {

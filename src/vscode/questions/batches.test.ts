@@ -14,6 +14,7 @@ vi.mock('../../core/questions', async (importOriginal) => {
 });
 
 import type { SessionSnapshot } from '../../core/model';
+import { OperationGate } from '../../core/operationGate';
 import { questionItem } from '../../core/testHelpers';
 import type { AnswerSubmitter } from '../answers';
 import type { ControlService } from '../control';
@@ -47,7 +48,9 @@ function setup() {
   } as unknown as SessionSnapshot;
   const context = { key: 'k', root: '/tmp/batches', store: { snapshot: () => snapshot } };
   const registry = { project: () => context, onDidChange: () => ({ dispose: () => undefined }) };
-  const control = { showLog: vi.fn(), answerBlock: () => null, continueSession: vi.fn() } as unknown as ControlService;
+  const entry = { acquire: () => Promise.resolve({ release: vi.fn() }) };
+  const methods = { showLog: vi.fn(), answerBlock: () => null, continueSession: vi.fn(), gate: new OperationGate() };
+  const control = { ...methods, entry } as unknown as ControlService;
   const submitter = { pending: () => null } as unknown as AnswerSubmitter;
   const data = new Map<string, unknown>();
   const memento = {

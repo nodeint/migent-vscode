@@ -53,6 +53,22 @@ function noLongerPending(input: BatchStateInput): StateUpdate {
 }
 
 /**
+ * Whether Continue may be offered for a recorded batch: the answers are still recorded in the readable question
+ * records (every record of the batch is answered, and together they are the batch the panel showed), and the stage
+ * has not continued since. Unreadable or missing records never count as evidence.
+ */
+export function canContinueRecorded(input: BatchStateInput): boolean {
+  const { executionId, stageId } = input.target;
+  const batch = (input.history ?? []).filter(
+    ({ item }) => item.execution_id === executionId && item.stage_id === stageId,
+  );
+  const isRecorded = batch.length > 0 && batch.every(({ status }) => status === 'answered');
+  // The surviving records must still be the whole batch the panel showed: a lost record changes the fingerprint.
+  const isWhole = batchFingerprint(batch.map(({ item }) => item)) === input.fingerprint;
+  return isRecorded && isWhole && !hasContinued(input);
+}
+
+/**
  * The state after a background change, or null when nothing moves. Answers are never carried to a changed
  * batch: a changed fingerprint is stale, a vanished batch is answered elsewhere only on recorded evidence.
  */

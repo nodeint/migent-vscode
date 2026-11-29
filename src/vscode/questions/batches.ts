@@ -1,10 +1,10 @@
 import * as vscode from 'vscode';
 
 import { type AnswerModel, buildAnswerModel, parseAnswerMessage } from '../../core/answerModel';
-import { refreshBatchState } from '../../core/answerState';
+import { canContinueRecorded, refreshBatchState } from '../../core/answerState';
 import { listExecutions } from '../../core/executions';
-import { manifestRole } from '../../core/manifest';
 import type { SessionSnapshot } from '../../core/model';
+import type { GateHandle } from '../../core/operationGate';
 import { sessionDir } from '../../core/paths';
 import {
   type AnswerDraft,
@@ -26,6 +26,8 @@ import { confirm } from '../notices';
 import { openFile } from '../openFile';
 import type { ProjectContext, ProjectRegistry } from '../projects';
 import { SESSION_ACTION_COMMANDS } from '../sessionActions';
+import { continueUnderHold } from '../sessionEntry';
+import { answerRequest } from './answerRequest';
 import { DraftStore } from './drafts';
 import { type BatchIdentity,batchKeyOf, Entry } from './entry';
 
@@ -33,7 +35,6 @@ const describeError = (error: unknown): string => (error instanceof Error ? erro
 
 const workflowIdOf = (snapshot: SessionSnapshot | undefined): string | null =>
   snapshot?.status?.workflow_id ?? snapshot?.manifest?.workflow_id ?? null;
-
 
 /** Pending records of one batch, in stored order, from the question files of its session. */
 export function pendingBatch(id: BatchIdentity, history: QuestionsRead | null): QuestionItem[] {
@@ -69,6 +70,13 @@ interface Settled {
   cleanupError: string | null;
 }
 
+/** The gate a Submit holds, and the snapshot refreshed under it. */
+interface Held {
+  handle: GateHandle;
+  context: ProjectContext;
+  snapshot: SessionSnapshot;
+}
+
 interface Resolved {
   context: ProjectContext;
   snapshot: SessionSnapshot | undefined;
@@ -101,6 +109,7 @@ export class QuestionBatches implements vscode.Disposable {
       registry.onDidChange((change) => {
         this.#onChange(change);
       }),
+      { dispose: this.#control.gate.onDidChange(() => { this.#markAll(); }) },
     ];
   }
 
@@ -319,22 +328,24 @@ export class QuestionBatches implements vscode.Disposable {
 
   async #continue(entry: Entry): Promise<void> {
     const resolved = this.#resolve(entry.identity);
-    if (resolved?.snapshot === undefined) return;
-    // Continue without the reply file: recorded answers are never submitted again.
-    await this.#control.continueSession(resolved.context, resolved.snapshot);
+    if (resolved === undefined) return;
+    // Continue without the reply file: recorded answers are never submitted again. The recorded batch and the
+    // session are judged under the hold: the batch must still be recorded and waiting (a later execution means the
+    // stage already continued), and the session must not be running. The session status is not filtered: it still
+    // reads `question` until the stage continues.
+    const isRecoverable = (snapshot: SessionSnapshot): boolean =>
+      snapshot.displayState.state !== 'running' && canContinueRecorded(this.#stateInput(entry, resolved));
+    const target = { context: resolved.context, sessionId: entry.identity.sessionId };
+    await continueUnderHold(this.#control, target, isRecoverable);
+    this.#sync(entry);
+    this.#publish(entry, false);
   }
 
-  #request(entry: Entry, context: ProjectContext, reply: ReplyMap): AnswerRequest {
-    const { identity } = entry;
-    return {
-      context,
-      sessionId: identity.sessionId,
-      target: { stageId: identity.stageId, executionId: identity.executionId },
-      reply,
-      cliStage: manifestRole(context.store.snapshot(identity.sessionId)?.manifest) === null ? identity.stageId : null,
-      fingerprint: entry.fingerprint,
-      batchKey: batchKeyOf(identity),
-    };
+  /** The submission of `reply` from the snapshot the caller judged (its context and manifest). */
+  #request(entry: Entry, reply: ReplyMap, judged: Resolved): AnswerRequest {
+    const { identity, fingerprint } = entry;
+    const { context, snapshot } = judged;
+    return answerRequest({ identity, fingerprint, context, reply, manifest: snapshot?.manifest ?? null });
   }
 
   async #recheck(entry: Entry): Promise<void> {
@@ -344,7 +355,7 @@ export class QuestionBatches implements vscode.Disposable {
       return;
     }
     const { reconciliation, cleanupError } = await this.#submitter.recheck(
-      this.#request(entry, resolved.context, entry.submitted),
+      this.#request(entry, entry.submitted, resolved),
     );
     this.#apply(entry, { reconciliation, stderrLast: null, cleanupError });
   }
@@ -359,7 +370,7 @@ export class QuestionBatches implements vscode.Disposable {
    * file, consistent membership, human recipients, the exact content shown), then the CLI and lock.
    * Draft editing stays possible either way.
    */
-  #blockReason(entry: Entry, resolved: Resolved | undefined): string | null {
+  #blockReason(entry: Entry, resolved: Resolved | undefined, hasGate = false): string | null {
     const history = this.#readHistory(entry.identity);
     if (resolved?.snapshot === undefined || history === null) return text('prompts.sessionUnavailable');
     const { executionId, stageId } = entry.identity;
@@ -370,19 +381,40 @@ export class QuestionBatches implements vscode.Disposable {
       fingerprint: entry.fingerprint,
     });
     if (verified.kind !== 'ok') return verified.reason;
-    return this.#control.answerBlock(resolved.context, resolved.snapshot);
+    return this.#control.answerBlock(resolved.context, resolved.snapshot, hasGate);
   }
 
   /** The reply to send and where, or null with the reason left on the entry. */
-  #prepareSubmit(entry: Entry): { context: ProjectContext; reply: ReplyMap } | null {
-    const resolved = this.#resolve(entry.identity);
+  #prepareSubmit(entry: Entry, held: Held): { request: AnswerRequest } | null {
+    // The snapshot `refreshSession` returned under the hold, never a later read of the cache.
+    const resolved: Resolved = { context: held.context, snapshot: held.snapshot };
     const reply = serializeAnswers(entry.questions, entry.draft);
-    const reason = this.#blockReason(entry, resolved);
-    if (reply === null || reason !== null || resolved === undefined) {
+    // Submit already holds the session's gate, so its own hold is not another operation.
+    const reason = this.#blockReason(entry, resolved, true);
+    if (reply === null || reason !== null) {
       entry.setMessage(reason ?? text('prompts.answerEvery'));
       return null;
     }
-    return { context: resolved.context, reply };
+    // The CLI target comes from the manifest of the snapshot judged here, not from a later read of the cache.
+    return { request: this.#request(entry, reply, held) };
+  }
+
+  /** The batch session's gate and its refreshed snapshot, or undefined (reason on the entry) when not available. */
+  async #hold(entry: Entry): Promise<Held | undefined> {
+    const resolved = this.#resolve(entry.identity);
+    if (resolved === undefined) return undefined;
+    const { sessionId } = entry.identity;
+    const { context } = resolved;
+    const handle = await this.#control.entry.acquire({ context, sessionId }, 'Sending reply');
+    if (handle === null) {
+      entry.setMessage(text('prompts.operationBusy'));
+      return undefined;
+    }
+    const snapshot = context.store.refreshSession(sessionId);
+    if (snapshot !== undefined) return { handle, context, snapshot };
+    handle.release();
+    entry.setMessage(text('prompts.sessionUnavailable'));
+    return undefined;
   }
 
   /** Sending waits until the draft is durable, so a storage failure cannot lose answers. */
@@ -393,21 +425,27 @@ export class QuestionBatches implements vscode.Disposable {
     return false;
   }
 
+  /** The failure reason is already on the entry; only the state goes back. */
+  #putBack(entry: Entry, state: Entry['state']): void {
+    entry.move({ state, message: entry.message });
+    this.#publish(entry, true);
+  }
+
   async #submit(entry: Entry): Promise<void> {
     const before = { state: entry.state };
     if (before.state !== 'editing' && before.state !== 'rejected') return;
     // The sending state is set before the first await, so a second Submit cannot start a competing call.
     entry.move({ state: 'sending', message: text('prompts.sending') });
     this.#publish(entry, true);
-    const prepared = (await this.#isDraftSaved(entry)) ? this.#prepareSubmit(entry) : null;
-    if (prepared === null) {
-      // The failure reason is already on the entry; only the state goes back.
-      entry.move({ state: before.state, message: entry.message });
-      this.#publish(entry, true);
+    const held = (await this.#isDraftSaved(entry)) ? await this.#hold(entry) : undefined;
+    const prepared = held === undefined ? null : this.#prepareSubmit(entry, held);
+    if (held === undefined || prepared === null) {
+      held?.handle.release();
+      this.#putBack(entry, before.state);
       return;
     }
-    entry.setSubmitted(prepared.reply);
-    const result = await this.#submitter.submit(this.#request(entry, prepared.context, prepared.reply));
+    entry.setSubmitted(prepared.request.reply);
+    const result = await this.#submitter.submit(prepared.request, held.handle);
     if (result.kind === 'done') {
       this.#apply(entry, result);
       return;
@@ -531,6 +569,11 @@ export class QuestionBatches implements vscode.Disposable {
       case 'cliWindow':
         return;
     }
+  }
+
+  /** Whether Send is allowed follows the gate phase, which can change before any lock event is delivered. */
+  #markAll(): void {
+    this.#mark(() => true);
   }
 
   #mark(isMatch: (entry: Entry) => boolean): void {

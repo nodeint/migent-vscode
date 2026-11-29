@@ -219,7 +219,7 @@ const scenarios: Scenario[] = [
       const prepared = stateOf(env, 'prepared');
       assert.ok(prepared);
       await withFake({ [RUN_MS]: '200' }, async () => {
-        await env.api.control.runPrepared(project, prepared, 'plan');
+        await env.api.control.runPrepared(project, { snapshot: prepared, workflowId: 'plan' });
         await waitFor('prepared session completed', () => stateOf(env, 'completed') !== undefined);
       });
       assert.equal(fs.readFileSync(file, 'utf8'), 'Write it.', 'task.md untouched by the run');
@@ -458,7 +458,7 @@ scenarios.push(
       fs.appendFileSync(prepared.workflowFile, '# edited draft\n');
       let stopped: SessionSnapshot | undefined;
       await withFake({ [RUN_MS]: '100', MIGENT_FAKE_EXIT: '1' }, async () => {
-        await env.api.control.runPrepared(project, snapshotOf(project, prepared.sessionId), 'plan');
+        await env.api.control.runPrepared(project, { snapshot: snapshotOf(project, prepared.sessionId), workflowId: 'plan' });
         await waitFor('stopped', () => project.store.snapshot(prepared.sessionId)?.displayState.state === 'stopped');
         assert.ok(fs.existsSync(sessionFile(env, prepared.sessionId, 'workflow.frozen.yaml')), 'frozen');
         write(migentPath(env.root, 'workflows', 'plan.yaml'), 'id: plan\nstages:\n  - id: b\n');
@@ -483,12 +483,12 @@ scenarios.push(
       const original = fs.readFileSync(draft, 'utf8');
       fs.writeFileSync(draft, original.replace('id: plan', 'id: other'));
       await withFake({ [RUN_MS]: '100' }, async () => {
-        await env.api.control.runPrepared(project, snapshotOf(project, prepared.sessionId), 'plan');
+        await env.api.control.runPrepared(project, { snapshot: snapshotOf(project, prepared.sessionId), workflowId: 'plan' });
         assert.ok(!fs.existsSync(sessionFile(env, prepared.sessionId, 'workflow.frozen.yaml')), 'a rejected draft is not frozen');
         assert.equal(snapshotOf(project, prepared.sessionId).displayState.state, 'prepared', 'state unchanged');
         assert.equal(gateHeld(env, project, prepared.sessionId), false, 'gate released, so retry is possible');
         fs.writeFileSync(draft, original);
-        await env.api.control.runPrepared(project, snapshotOf(project, prepared.sessionId), 'plan');
+        await env.api.control.runPrepared(project, { snapshot: snapshotOf(project, prepared.sessionId), workflowId: 'plan' });
         await waitFor('completed after the correction', () => project.store.snapshot(prepared.sessionId)?.displayState.state === 'completed');
         assert.ok(fs.existsSync(sessionFile(env, prepared.sessionId, 'workflow.frozen.yaml')), 'corrected draft is frozen');
       });
@@ -500,13 +500,13 @@ scenarios.push(
       const project = await createProject(env);
       const prepared = await prepareReady(env, project, 'Do it.');
       await withFake({ [RUN_MS]: '100', MIGENT_FAKE_PREFLIGHT: 'fail' }, async () => {
-        await env.api.control.runPrepared(project, snapshotOf(project, prepared.sessionId), 'plan');
+        await env.api.control.runPrepared(project, { snapshot: snapshotOf(project, prepared.sessionId), workflowId: 'plan' });
         assert.ok(!fs.existsSync(sessionFile(env, prepared.sessionId, 'workflow.frozen.yaml')), 'a preflight failure freezes nothing');
         assert.equal(snapshotOf(project, prepared.sessionId).displayState.state, 'prepared', 'state unchanged');
         assert.equal(gateHeld(env, project, prepared.sessionId), false, 'gate released, so retry is possible');
       });
       await withFake({ [RUN_MS]: '100' }, async () => {
-        await env.api.control.runPrepared(project, snapshotOf(project, prepared.sessionId), 'plan');
+        await env.api.control.runPrepared(project, { snapshot: snapshotOf(project, prepared.sessionId), workflowId: 'plan' });
         await waitFor('completed after the preflight passed', () => project.store.snapshot(prepared.sessionId)?.displayState.state === 'completed');
       });
     },
@@ -531,7 +531,7 @@ scenarios.push(
       const project = await createProject(env);
       const prepared = await prepareReady(env, project, 'Do it.');
       await withFake({ [RUN_MS]: '100', MIGENT_FAKE_EXIT: '1' }, async () => {
-        await env.api.control.runPrepared(project, snapshotOf(project, prepared.sessionId), 'plan');
+        await env.api.control.runPrepared(project, { snapshot: snapshotOf(project, prepared.sessionId), workflowId: 'plan' });
       });
       await waitFor('stopped', () => project.store.snapshot(prepared.sessionId)?.displayState.state === 'stopped');
       await withFake({ [RUN_MS]: '100', MIGENT_FAKE_EXIT: '2' }, async () => {
@@ -577,7 +577,7 @@ scenarios.push(
     async run(env) {
       const project = await createProject(env);
       const prepared = await prepareReady(env, project);
-      await env.api.control.runPrepared(project, snapshotOf(project, prepared.sessionId), 'plan');
+      await env.api.control.runPrepared(project, { snapshot: snapshotOf(project, prepared.sessionId), workflowId: 'plan' });
       assert.equal(gateHeld(env, project, prepared.sessionId), false, 'gate released');
       assert.equal(snapshotOf(project, prepared.sessionId).displayState.state, 'prepared');
     },

@@ -1,4 +1,6 @@
 import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
 
 import * as vscode from 'vscode';
 
@@ -9,10 +11,42 @@ import type { SessionSnapshot } from '../core/model';
 import { workflowDraftPath } from '../core/paths';
 import { sessionLabel } from '../core/sessionPresentation';
 import { text } from '../text';
-import { progress, show } from './notices';
+import { notify, progress, show } from './notices';
 import type { ProjectContext } from './projects';
 
 const COMPLETED_MESSAGE_MS = 3000;
+/** `<session-id>/task.md` relative to `.migent/sessions`. */
+const TASK_PATH_PARTS = 2;
+
+/** Whether persisted state shows the command had an effect on the session. */
+export function isEffectConfirmed(
+  context: ProjectContext,
+  sessionId: string,
+  before: SessionSnapshot | undefined,
+): boolean {
+  const now = context.store.snapshot(sessionId);
+  if (now === undefined) return false;
+  if (now.lock.kind === 'alive') return true;
+  if (before === undefined) return now.status !== null;
+  return (
+    now.status?.latest_execution_id !== before.status?.latest_execution_id ||
+    now.displayState.state !== before.displayState.state
+  );
+}
+
+/** Project and session id of the editor document `uri`, when it is a session's `task.md`. */
+export function sessionOfTask(
+  projects: readonly ProjectContext[],
+  uri: vscode.Uri,
+): { context: ProjectContext; sessionId: string } | undefined {
+  for (const context of projects) {
+    const relative = path.relative(path.join(context.root, '.migent', 'sessions'), uri.fsPath);
+    const parts = relative.split(path.sep);
+    if (relative.startsWith('..') || path.isAbsolute(relative) || parts.length !== TASK_PATH_PARTS) continue;
+    if (parts[1] === 'task.md') return { context, sessionId: parts[0] };
+  }
+  return undefined;
+}
 
 /**
  * Whether the session directory holds its editable `workflow.yaml`. The CLI keeps it after freezing.
@@ -91,4 +125,14 @@ export async function runDoctor(
   output.appendLine(text('documents.doctorHeading', { folder: context.folder.name }));
   for (const line of doctorLines(checks)) output.appendLine(line);
   showLog();
+}
+
+/** `session prepare` has already written an empty `task.md`, so the user's task replaces it. */
+export async function writeTaskText(file: string, content = ''): Promise<void> {
+  try {
+    await writeFile(file, content, { encoding: 'utf8' });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    notify('control.taskNotWritten', { detail });
+  }
 }

@@ -87,9 +87,9 @@ describe('Liveness', () => {
     const { store } = project();
     const refreshed: string[] = [];
     const original = store.refreshSession.bind(store);
-    store.refreshSession = (id: string): void => {
+    store.refreshSession = (id: string) => {
       refreshed.push(id);
-      original(id);
+      return original(id);
     };
     const liveness = new Liveness({ stores: () => [store], timers: fakeIntervals() });
     liveness.tick();

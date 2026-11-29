@@ -32,7 +32,7 @@ function setup(running = false) {
     displayState: { state: 'completed' },
     titleOverride: 'Mine',
   };
-  const store = { snapshot: () => snapshot, refreshSession: vi.fn(), load: vi.fn() };
+  const store = { snapshot: () => snapshot, refreshSession: vi.fn(() => snapshot), load: vi.fn() };
   const context = { key: 'p', root, store };
   const registry = { project: () => context };
   const gate = new OperationGate();

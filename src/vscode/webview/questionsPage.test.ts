@@ -506,6 +506,30 @@ describe('Questions page', () => {
     expect(page.byId('submit').disabled).toBe(true);
   });
 
+  it('keeps Send and the shortcut working for a valid batch the host allows during a summary read', () => {
+    const page = load();
+    page.deliver(1, model(1, { blockReason: null }));
+    page.byId('q1A').change(true);
+    page.byId('q2B').change(true);
+    expect(page.byId('submit').disabled).toBe(false);
+    page.key({ ctrlKey: true, key: 'Enter' });
+    expect(page.posted.filter((message) => message.type === 'submit')).toHaveLength(1);
+  });
+
+  it('disables Send and shows the reason when the host blocks it, and the shortcut posts nothing', () => {
+    const page = load();
+    page.deliver(
+      1,
+      model(1, { canSubmit: false, blockReason: 'Another process holds this session (elsewhere).' }),
+    );
+    page.byId('q1A').change(true);
+    page.byId('q2B').change(true);
+    expect(page.byId('submit').disabled).toBe(true);
+    page.key({ ctrlKey: true, key: 'Enter' });
+    expect(page.posted.filter((message) => message.type === 'submit')).toHaveLength(0);
+    expect(page.doc.root.textContent).toContain('Another process holds this session');
+  });
+
   it('offers one primary action and the recovery actions for each state', () => {
     const page = load();
     const cases: [string, string, string[]][] = [

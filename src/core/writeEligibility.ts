@@ -1,6 +1,7 @@
 import type { CapabilityKind } from '../cli/version';
 import { text } from '../text';
 import type { SessionSnapshot } from './model';
+import { SUMMARY_READ_PHASE } from './operationGate';
 
 /** Why a write command is unavailable, and what the user can do about it (plans/03-control.md §2). */
 export type WriteBlock =
@@ -26,7 +27,8 @@ export function checkWrite(input: WriteInput): WriteCheck {
   if (input.capability !== 'ok') {
     return { ok: false, reason: 'cli', kind: input.capability, recovery: 'recheck' };
   }
-  if (input.pendingPhase !== undefined) return { ok: false, reason: 'busy', phase: input.pendingPhase, recovery: 'none' };
+  // A background summary read is not an operation the user started: an action queues behind it instead.
+  if (input.pendingPhase !== undefined && input.pendingPhase !== SUMMARY_READ_PHASE) return { ok: false, reason: 'busy', phase: input.pendingPhase, recovery: 'none' };
   const lock = input.snapshot?.lock;
   if (lock?.kind === 'alive' && lock.foreignHost) {
     return {
@@ -39,6 +41,26 @@ export function checkWrite(input: WriteInput): WriteCheck {
     };
   }
   return { ok: true };
+}
+
+/**
+ * The snapshot a send is judged on while a summary read holds the gate: the live lock is the read's own, so only a
+ * lock whose owner is confirmed to be another host stays. An unparsable lock (unknown owner) is treated like the
+ * read's lock.
+ */
+function withoutReadLock(snapshot: SessionSnapshot, hostname: string): SessionSnapshot {
+  const { lock } = snapshot;
+  const isConfirmedForeign = lock.kind === 'alive' && lock.host !== null && lock.host !== hostname;
+  return isConfirmedForeign ? snapshot : { ...snapshot, lock: { kind: 'none' } };
+}
+
+/** The write check for a send while a summary read holds the gate: the CLI and a confirmed foreign lock only. */
+export function checkWriteDuringRead(input: {
+  capability: CapabilityKind;
+  snapshot: SessionSnapshot;
+  hostname: string;
+}): WriteCheck {
+  return checkWrite({ capability: input.capability, snapshot: withoutReadLock(input.snapshot, input.hostname) });
 }
 
 /**
@@ -61,6 +83,8 @@ function phaseWording(phase: string): string {
       return text('states.phaseStopping');
     case 'Deleting':
       return text('states.phaseDeleting');
+    case SUMMARY_READ_PHASE:
+      return text('states.phaseReadingSummary');
     default:
       return phase.toLowerCase();
   }

@@ -126,7 +126,7 @@ are not cached by the store; their readers are called on demand.
 | `load()` | Scans the sessions directory; adds/refreshes snapshots of directories containing a manifest or status marker, removes unseen entries, then applies the limit. A missing or unreadable directory removes every cached snapshot; `scanOutcome` tells the two apart |
 | `rescanDirectories()` | Re-lists the sessions directory (names and marker presence) without reading any session; for a directory created or deleted. `refreshSession` keeps the scan lists in step for a single session, so a pending directory becomes eligible when its marker appears |
 | `scanOutcome` | Last scan: `missing`, `empty`, `unreadable` or `ok`, with `discovered` directories split into `eligible` (marker present) and `pending` (no marker yet). A change emits `scan` on `onDidChangeProject` |
-| `refreshSession(id)` | Builds a snapshot; adds it if absent or replaces it when the compared body changes |
+| `refreshSession(id)` | Builds a snapshot; adds it if absent or replaces it when the compared body changes. Returns the snapshot it built, before any listener ran (`undefined` when the session is removed or stays hidden), so a caller never reads the store after a refresh whose listeners may have replaced it |
 | `all()` / `snapshot(id)` | Returns current cached snapshots; does not refresh disk data |
 | `removeSession(id)` | Removes the snapshot, then emits `removed` |
 
