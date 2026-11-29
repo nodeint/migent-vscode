@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Require Migent CLI 0.11.0 or newer; the contracts pin and the fixture CLI now model 0.11.0.
 - The Session Overview Status card of a blocked session now shows the recorded blocker with its stage and attempt.
   ([#95](https://github.com/nodeint/migent-vscode/pull/95))
 
