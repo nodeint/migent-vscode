@@ -7,6 +7,10 @@ settings:
 importers:
 
   .:
+    dependencies:
+      markdown-it:
+        specifier: 15.0.1
+        version: 15.0.1
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1

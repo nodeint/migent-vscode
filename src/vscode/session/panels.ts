@@ -20,7 +20,7 @@ import type { ProjectRegistry } from '../projects';
 import { QuestionBatches, type QuestionSurface } from '../questions/batches';
 import { type BatchIdentity,batchKeyOf } from '../questions/entry';
 import { SESSION_ACTION_COMMANDS } from '../sessionActions';
-import { type PageDescriptor, pageResourceRoots, renderPage } from '../webview/page';
+import { pageResourceRoots, renderPage } from '../webview/page';
 import {
   Entry,
   type Identity,
@@ -30,6 +30,7 @@ import {
   type RestoredState,
   type Transient,
 } from './entry';
+import { SESSION_PAGE } from './page';
 import {
   attemptsOf,
   batchOf,
@@ -41,38 +42,12 @@ import {
   questionRecords,
 } from './pageModels';
 import { runResultsIntent } from './resultsActions';
+import { SessionSummaries } from './summaries';
 import { type SaveRequest, WorkflowSaver } from './workflowSave';
 
 export const SESSION_VIEW_TYPE = 'migent.session';
 
 export type { Identity } from './entry';
-
-const PAGE: PageDescriptor = {
-  folder: 'session',
-  styles: ['session.css'],
-  scripts: [
-    'sessionCopy.js',
-    'overviewCopy.js',
-    'resultsCopy.js',
-    'metricsCopy.js',
-    'sessionWorkflowCopy.js',
-    'questionsCopy.js',
-    'sessionHeader.js',
-    'overviewProgress.js',
-    'overview.js',
-    'results.js',
-    'metrics.js',
-    'workflow.js',
-    'questions.js',
-    'session.js',
-  ],
-  title: text('shell.sessionPanel'),
-  modules: {
-    folder: 'workfloweditor',
-    styles: ['workflowForm.css'],
-    scripts: ['workflowCopy.js', 'workflowModel.js', 'workflowForm.js'],
-  },
-};
 
 /** The session a command should act on when it is invoked from a Session panel. */
 export interface ActiveTarget {
@@ -120,6 +95,7 @@ export class SessionPanels implements vscode.Disposable, ActiveTarget {
   readonly #questions: QuestionBatches;
   readonly #clients: ClientCatalog;
   readonly #saver: WorkflowSaver;
+  readonly #summaries: SessionSummaries;
   #flushTimer: ReturnType<typeof setTimeout> | null = null;
   #actions: SessionActions | null = null;
 
@@ -138,6 +114,16 @@ export class SessionPanels implements vscode.Disposable, ActiveTarget {
       isCurrent: (entry) => this.#entries.get(keyOf(entry)) === entry,
       send: (entry, state) => this.#sendWorkflow(entry, true, state),
       publishLast: (entry, state) => this.#publishWorkflowLast(entry, state),
+    });
+    this.#summaries = new SessionSummaries({
+      gate: deps.control.gate,
+      capability: deps.capability,
+      registry,
+      overviews: () => [...this.#entries.values()].filter((entry) => entry.tab === 'overview'),
+      repost: (target) => {
+        const entry = this.#entries.get(keyOf(target));
+        if (entry?.tab === 'overview') this.#sendEntry(entry, false, false);
+      },
     });
     this.#subscriptions = [
       registry.onDidChange((change) => {
@@ -232,13 +218,15 @@ export class SessionPanels implements vscode.Disposable, ActiveTarget {
     this.#dirty.clear();
     this.#questions.dispose();
     this.#clients.dispose();
+    this.#summaries.dispose();
     for (const subscription of this.#subscriptions.splice(0)) subscription.dispose();
   }
 
   async #dispatch(entry: Entry, message: SessionPageMessage, raw: unknown): Promise<void> {
     switch (message.type) {
       case 'ready':
-        this.#sendEntry(entry, true);
+        // The webview's first message repeats the post made on adoption; it must not ask for another read.
+        this.#sendEntry(entry, true, false);
         return;
       case 'intent':
         await this.#runIntent(entry, message.value);
@@ -263,7 +251,7 @@ export class SessionPanels implements vscode.Disposable, ActiveTarget {
   #webviewOptions(): vscode.WebviewPanelOptions & vscode.WebviewOptions {
     return {
       enableScripts: true,
-      localResourceRoots: pageResourceRoots(this.#deps.extensionUri, PAGE),
+      localResourceRoots: pageResourceRoots(this.#deps.extensionUri, SESSION_PAGE),
     };
   }
 
@@ -293,7 +281,7 @@ export class SessionPanels implements vscode.Disposable, ActiveTarget {
     const key = keyOf(init.identity);
     this.#entries.set(key, entry);
     const { webview } = panel;
-    webview.html = renderPage(webview, this.#deps.extensionUri, PAGE);
+    webview.html = renderPage(webview, this.#deps.extensionUri, SESSION_PAGE);
     webview.onDidReceiveMessage((raw: unknown) => {
       void this.handle(init.identity, raw);
     });
@@ -302,6 +290,7 @@ export class SessionPanels implements vscode.Disposable, ActiveTarget {
       if (entry.questionBatch !== null) void this.#questions.release(entry.questionBatch);
       this.#entries.delete(key);
       this.#dirty.delete(key);
+      this.#summaries.forget(entry);
     });
     this.#sendEntry(entry, true);
     void this.#loadClients(entry);
@@ -331,14 +320,16 @@ export class SessionPanels implements vscode.Disposable, ActiveTarget {
     this.#sendEntry(entry, true);
   }
 
-  #sendEntry(entry: Entry, isForced: boolean): void {
+  /** `isOpen` is true when the user opens or switches to the tab, which asks for a summary read. */
+  #sendEntry(entry: Entry, isForced: boolean, isOpen = isForced): void {
     entry.retain(this.#registry.project(entry.project));
     switch (entry.tab) {
       case 'questions':
         this.#sendQuestions(entry, isForced);
         return;
       case 'overview':
-        entry.publish(this.#withQuestions(entry, buildOverviewPage(entry, this.#registry)), isForced);
+        entry.publish(this.#withQuestions(entry, this.#overviewPage(entry)), isForced);
+        if (isOpen) this.#summaries.request(entry, 'open');
         return;
       case 'metrics':
         entry.publish(this.#withQuestions(entry, buildMetricsPage(entry, this.#registry)), isForced);
@@ -354,6 +345,10 @@ export class SessionPanels implements vscode.Disposable, ActiveTarget {
    * attempt is shown, else the latest one.
    */
   /** The model with the header's `hasQuestions`, which every tab shows (the Questions tab is disabled without). */
+  #overviewPage(entry: Entry): SessionPageModel {
+    return buildOverviewPage(entry, this.#registry, this.#summaries.digest(entry));
+  }
+
   #withQuestions(entry: Entry, model: SessionPageModel): SessionPageModel {
     const attempts =
       model.tab === 'questions' ? model.questions.attempts : attemptsOf(entry, this.#registry, questionRecords(entry, this.#registry));
@@ -529,6 +524,7 @@ export class SessionPanels implements vscode.Disposable, ActiveTarget {
   }
 
   #onChange(change: MigentChange): void {
+    this.#summaries.onChange(change);
     switch (change.type) {
       case 'session':
         this.#mark((entry) => entry.project === change.project);

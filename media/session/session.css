@@ -275,3 +275,50 @@
   margin-top: var(--mg-space-2);
   resize: vertical;
 }
+
+/* The Overview Summary: the stored Markdown as an inert tree. Code blocks scroll sideways, never wrap the page. */
+.summary {
+  overflow-wrap: anywhere;
+}
+
+.summary > :first-child {
+  margin-top: 0;
+}
+
+.summary > :last-child {
+  margin-bottom: 0;
+}
+
+.summary-heading {
+  margin: var(--mg-space-3) 0 var(--mg-space-1);
+}
+
+.summary blockquote {
+  margin: var(--mg-space-2) 0;
+  padding: var(--mg-space-1) var(--mg-space-3);
+  color: var(--mg-muted);
+  background: var(--mg-quote-bg);
+  border-left: 3px solid var(--mg-quote-border);
+}
+
+.summary-pre {
+  margin: var(--mg-space-2) 0;
+  padding: var(--mg-space-2) var(--mg-space-3);
+  overflow-x: auto;
+  background: var(--vscode-textCodeBlock-background);
+  border-radius: var(--mg-radius);
+}
+
+.summary-pre code {
+  white-space: pre;
+}
+
+.summary-code {
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.summary-link {
+  color: var(--vscode-textLink-foreground);
+  text-decoration: underline;
+  cursor: default;
+}

@@ -21,6 +21,8 @@ import {
   RECOMMENDATIONS_FILENAME,
   SESSIONS_DIRNAME,
   STATUS_FILENAME,
+  SUMMARIZER_PLUGIN_DIRNAME,
+  SUMMARY_FILENAME,
   TITLE_FILENAME,
   WORKFLOWS_DIRNAME,
 } from './paths';
@@ -44,7 +46,7 @@ interface ExecutionTarget {
 
 /** What a consumer keeps watched beyond the session-level files. */
 export type WatchTarget = { kind: 'executions'; sessionId: string } | ExecutionTarget | { kind: 'outputs'; sessionId: string }
-  | { kind: 'recommendations'; sessionId: string };
+  | { kind: 'plugins'; sessionId: string };
 
 export function watchTargetKey(target: WatchTarget): string {
   switch (target.kind) {
@@ -52,7 +54,7 @@ export function watchTargetKey(target: WatchTarget): string {
       return `execution:${target.sessionId}/${target.executionId}`;
     case 'executions':
     case 'outputs':
-    case 'recommendations':
+    case 'plugins':
       return `${target.kind}:${target.sessionId}`;
   }
 }
@@ -119,13 +121,17 @@ function executionWatches(input: WatchPlanInput, target: ExecutionTarget): Watch
   return watches;
 }
 
-/** `plugins/` and `plugins/next/`, each only while it exists, so the file's first write is seen. */
-function recommendationWatches(input: WatchPlanInput, sessionFolder: string): WatchSpec[] {
+/** `plugins/` and its `next` and `summarizer` folders, each only while it exists, so a first write is seen. */
+const PLUGIN_FOLDERS_PATTERN = `{${NEXT_PLUGIN_DIRNAME},${SUMMARIZER_PLUGIN_DIRNAME}}`;
+
+function pluginWatches(input: WatchPlanInput, sessionFolder: string): WatchSpec[] {
   const plugins = path.join(sessionFolder, PLUGINS_DIRNAME);
   const next = path.join(plugins, NEXT_PLUGIN_DIRNAME);
   const watches: WatchSpec[] = [];
-  if (input.dirExists(plugins)) watches.push(spec(plugins, NEXT_PLUGIN_DIRNAME));
+  const summarizer = path.join(plugins, SUMMARIZER_PLUGIN_DIRNAME);
+  if (input.dirExists(plugins)) watches.push(spec(plugins, PLUGIN_FOLDERS_PATTERN));
   if (input.dirExists(next)) watches.push(spec(next, RECOMMENDATIONS_FILENAME));
+  if (input.dirExists(summarizer)) watches.push(spec(summarizer, SUMMARY_FILENAME));
   return watches;
 }
 
@@ -139,8 +145,8 @@ function detailWatches(input: WatchPlanInput, discovered: ReadonlySet<string>): 
       continue;
     }
     const sessionFolder = path.join(sessionsFolder, target.sessionId);
-    if (target.kind === 'recommendations') {
-      watches.push(...recommendationWatches(input, sessionFolder));
+    if (target.kind === 'plugins') {
+      watches.push(...pluginWatches(input, sessionFolder));
       continue;
     }
     const detailDir = target.kind === 'executions' ? EXECUTIONS_DIRNAME : OUTPUTS_DIRNAME;
@@ -188,7 +194,7 @@ export function diffWatches(desired: readonly WatchSpec[], live: ReadonlyMap<str
 
 /** A file change the host reports without reading data (`MigentChange` of type `files`). */
 export type FileTarget =
-  | { kind: 'questions' | 'next' | 'outputs' | 'executions' | 'events' }
+  | { kind: 'questions' | 'next' | 'outputs' | 'executions' | 'events' | 'summary' }
   | { kind: 'execution'; executionId: string };
 
 export type ClassifiedPath =
@@ -199,7 +205,9 @@ export type ClassifiedPath =
   | { kind: 'workflow'; file: string }
   | { kind: 'session-dir'; sessionId: string }
   | { kind: 'session-snapshot'; sessionId: string }
-  | { kind: 'session-files'; sessionId: string; target: FileTarget };
+  | { kind: 'session-files'; sessionId: string; target: FileTarget }
+  /** The `plugins/` folder itself: its creation or removal changes every plugin file shown from it. */
+  | { kind: 'session-plugins'; sessionId: string };
 
 const SESSION_FILE_TARGETS: Readonly<Record<string, FileTarget>> = {
   [QUESTIONS_FILENAME]: { kind: 'questions' },
@@ -221,13 +229,22 @@ function at(list: readonly string[], index: number): string | undefined {
   return list[index];
 }
 
-/** `plugins/next/` and its recommendations file are the only plugin paths shown. */
+/**
+ * `plugins/next/` with its recommendations file and `plugins/summarizer/` with its summary file are the only plugin
+ * paths shown. The `plugins/` folder itself changes both, so it has a classification of its own.
+ */
 function classifyPlugins(sessionId: string, rest: readonly string[]): ClassifiedPath | null {
   const [, plugin, file] = rest;
-  const isNextDir = plugin === NEXT_PLUGIN_DIRNAME;
-  const isFile = rest.length === PLUGIN_FILE_DEPTH && file === RECOMMENDATIONS_FILENAME;
-  const isShown = rest.length === 1 || (isNextDir && (rest.length === PLUGIN_DIR_DEPTH || isFile));
-  return isShown ? { kind: 'session-files', sessionId, target: { kind: 'next' } } : null;
+  if (rest.length === 1) return { kind: 'session-plugins', sessionId };
+  const isDir = rest.length === PLUGIN_DIR_DEPTH;
+  const isFile = rest.length === PLUGIN_FILE_DEPTH;
+  if (plugin === NEXT_PLUGIN_DIRNAME && (isDir || (isFile && file === RECOMMENDATIONS_FILENAME))) {
+    return { kind: 'session-files', sessionId, target: { kind: 'next' } };
+  }
+  if (plugin === SUMMARIZER_PLUGIN_DIRNAME && (isDir || (isFile && file === SUMMARY_FILENAME))) {
+    return { kind: 'session-files', sessionId, target: { kind: 'summary' } };
+  }
+  return null;
 }
 
 function classifySessionChild(sessionId: string, rest: readonly string[]): ClassifiedPath | null {
@@ -282,15 +299,24 @@ export interface SessionRouting {
   targets: FileTarget[];
 }
 
+/** The file targets a `plugins/` folder change stands for. */
+export const PLUGIN_FOLDER_TARGETS: readonly FileTarget[] = [{ kind: 'next' }, { kind: 'summary' }];
+
+function reportedTargets(change: ClassifiedPath): readonly FileTarget[] {
+  if (change.kind === 'session-plugins') return PLUGIN_FOLDER_TARGETS;
+  return change.kind === 'session-files' ? [change.target] : [];
+}
+
 /** Reduce the classified changes of one session, collected by the coalescer, into a flush plan. */
 export function routeSessionChanges(changes: readonly ClassifiedPath[]): SessionRouting {
   const targets = new Map<string, FileTarget>();
   let shouldRefreshSnapshot = false;
   for (const change of changes) {
     if (change.kind === 'session-snapshot') shouldRefreshSnapshot = true;
-    if (change.kind !== 'session-files') continue;
-    const { target } = change;
-    targets.set(target.kind === 'execution' ? `execution:${target.executionId}` : target.kind, target);
+    const reported = reportedTargets(change);
+    for (const target of reported) {
+      targets.set(target.kind === 'execution' ? `execution:${target.executionId}` : target.kind, target);
+    }
   }
   return { shouldRefreshSnapshot, targets: [...targets.values()] };
 }

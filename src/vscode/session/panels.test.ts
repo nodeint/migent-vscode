@@ -33,7 +33,7 @@ vi.mock('vscode', () => ({
   ThemeIcon: class {},
   QuickPickItemKind: { Separator: -1 },
   ProgressLocation: { Notification: 15, Window: 10 },
-  workspace: {},
+  workspace: { getConfiguration: () => ({ get: () => ({}) }) },
   Uri: {
     file: (file: string) => ({ fsPath: file }),
     joinPath: (base: { fsPath: string }, ...parts: string[]) => ({ fsPath: [base.fsPath, ...parts].join('/') }),
@@ -111,7 +111,7 @@ function snapshot(questions: ReturnType<typeof question>[] = []): SessionSnapsho
 
 const QUESTIONS = [question('1', '0001-plan--attempt-01', 'plan'), question('2', '0002-review--attempt-01', 'review')];
 
-function setup(root: string, current: SessionSnapshot | undefined = undefined) {
+function setup(root: string, current: SessionSnapshot | undefined = undefined, isUsable = false) {
   const context = {
     key: 'k',
     folder: { name: 'p' },
@@ -131,6 +131,7 @@ function setup(root: string, current: SessionSnapshot | undefined = undefined) {
   const capability = {
     state: () => ({ kind: 'ok', launch: { command: 'migent', prefixArgs: [] } }),
     windowReady: () => Promise.resolve({ kind: 'checking' }),
+    windowState: () => (isUsable ? { kind: 'ok', launch: { command: 'migent', prefixArgs: [] } } : { kind: 'checking' }),
   };
   const data = new Map<string, unknown>();
   const deps = {
@@ -188,6 +189,30 @@ const envelope = (extra: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   posted.messages = [];
   invoke.json.mockReset();
+});
+
+describe('SessionPanels summary reads', () => {
+  it('reads once when the Overview opens, even though the webview then sends ready', async () => {
+    invoke.json.mockResolvedValue({ kind: 'ok', value: { summary: null } });
+    const { panels } = setup(makeRoot(false), snapshot(), true);
+    panels.open(identity);
+    await panels.handle(identity, { type: 'ready' });
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    expect(invoke.json).toHaveBeenCalledTimes(1);
+    expect(invoke.json.mock.calls[0][1]).toEqual(['session', 'show', 's1', '--json', '--summary']);
+  });
+
+  it('reads again when the user switches back to the Overview', async () => {
+    invoke.json.mockResolvedValue({ kind: 'ok', value: { summary: null } });
+    const { panels } = setup(makeRoot(false), snapshot(), true);
+    panels.open(identity);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await panels.handle(identity, { type: 'intent', intent: 'selectTab', tab: 'metrics' });
+    await new Promise((resolve) => setTimeout(resolve, 2100));
+    await panels.handle(identity, { type: 'intent', intent: 'selectTab', tab: 'overview' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(invoke.json).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('SessionPanels tabs', () => {

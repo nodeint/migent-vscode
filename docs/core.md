@@ -253,8 +253,10 @@ pattern without path separators): `.migent/` (whose pattern covers `config.yaml`
 discovered session directory (eligible, hidden or pending) and, only for
 retained targets whose folder exists, `executions/`, one execution directory
 with its `artifacts/`, `turns/` and each `turns/<turn>/` (`verify.md`), and
-`outputs/`, and `plugins/` with `plugins/next/` (the retained `recommendations` target, whose file
-classifies as `next`). A `missing` scan drops that folder's watcher; without `.migent/`
+`outputs/`, and `plugins/` with `plugins/next/` and `plugins/summarizer/` (the retained `plugins`
+target; the recommendations file classifies as `next`, `summary.md` as `summary`, and the `plugins/` folder
+itself as `session-plugins`, which reports both).
+A `missing` scan drops that folder's watcher; without `.migent/`
 the set is empty. `anchorWatch` is the registry-owned watcher on the workspace
 root. `diffWatches` compares the set with live watchers.
 
@@ -270,6 +272,16 @@ Evidence: [eventTail.test.ts](../src/core/eventTail.test.ts),
 [timelineFormat.test.ts](../src/core/timelineFormat.test.ts),
 [watchPlan.test.ts](../src/core/watchPlan.test.ts),
 [coalescer.test.ts](../src/core/coalescer.test.ts).
+
+`sessionSummaryRead.ts` builds the argv of the summary read (`session show <id> --json --summary`)
+and parses its output into `none` or `{ text, stale, pluginEnabled }`. `pluginEnabled` is `false`
+only when the live config is readable and a well-formed active list has no enabled `summarizer`,
+and `null` whenever the facts are missing or malformed. `markdownBlocks.ts` converts the summary
+into a closed, JSON-serializable block tree (HTML is text, links are data, images become alt text,
+a table becomes a code block of its source lines).
+
+Evidence: [sessionSummaryRead.test.ts](../src/core/sessionSummaryRead.test.ts),
+[markdownBlocks.test.ts](../src/core/markdownBlocks.test.ts).
 
 The Sessions view's Files branch and each attempt also keep one non-recursive watcher per expanded directory,
 created through the same backend. Collapsing a directory releases its watcher and those of its descendants.

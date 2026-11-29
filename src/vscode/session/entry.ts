@@ -112,7 +112,7 @@ export class Entry {
       watcher: context.watcher,
       handle: both(
         context.watcher.retain({ kind: 'outputs', sessionId: this.sessionId }),
-        context.watcher.retain({ kind: 'recommendations', sessionId: this.sessionId }),
+        context.watcher.retain({ kind: 'plugins', sessionId: this.sessionId }),
       ),
     };
   }

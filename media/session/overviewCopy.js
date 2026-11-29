@@ -5,6 +5,12 @@
   'use strict';
 
   window.MigentSessionOverviewCopy = {
+    summary: {
+      title: 'Summary',
+      note: 'Written by the summarizer plugin.',
+      stale: 'The session changed after this summary was written.',
+      pluginOff: 'The summarizer plugin is off, so this summary will not update.',
+    },
     status: {
       title: 'Status',
       note: 'Where the session stands and what you can do.',

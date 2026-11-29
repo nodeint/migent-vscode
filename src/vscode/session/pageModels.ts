@@ -4,7 +4,7 @@ import { readRecentEvents } from '../../core/eventTail';
 import { listExecutions } from '../../core/executions';
 import { readInputIndex } from '../../core/humanInput';
 import { readMetrics } from '../../core/metrics';
-import { buildOverviewModel, type OverviewInput } from '../../core/overviewModel';
+import { buildOverviewModel, type OverviewDigest, type OverviewInput } from '../../core/overviewModel';
 import { eventsPath, sessionDir } from '../../core/paths';
 import { attemptRecords, type QuestionAttempt, questionAttempts } from '../../core/questionHistory';
 import { pendingQuestions, type QuestionEntry, readQuestions } from '../../core/questions';
@@ -75,7 +75,11 @@ function resultsInputOf(entry: PageEntry, registry: ProjectRegistry): ResultsInp
  * events. Events are read only while the session is Running; the tab still posts
  * the `results` model until P5 renames it.
  */
-export function buildOverviewPage(entry: PageEntry, registry: ProjectRegistry): SessionPageModel {
+export function buildOverviewPage(
+  entry: PageEntry,
+  registry: ProjectRegistry,
+  digest: OverviewDigest | null = null,
+): SessionPageModel {
   const context = registry.project(entry.project);
   const snapshot = context?.store.snapshot(entry.sessionId);
   const input: OverviewInput = {
@@ -83,6 +87,7 @@ export function buildOverviewPage(entry: PageEntry, registry: ProjectRegistry): 
     executions: [],
     plan: { kind: 'missing' },
     events: [],
+    digest,
   };
   if (context !== undefined && snapshot !== undefined) {
     input.executions = listExecutions(input.sessionDirPath);

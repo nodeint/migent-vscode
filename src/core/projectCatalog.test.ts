@@ -125,4 +125,27 @@ describe('ProjectCatalog', () => {
     })).toEqual([{ project: root, kind: 'config' }]);
     expect(catalog.config().state).toBe('invalid');
   });
+
+  it('reports an edit of either config file that the parsed fields do not show', () => {
+    const root = project();
+    writeFileSync(path.join(root, '.migent', 'config.yaml'), 'schema_version: 1\n');
+    const catalog = new ProjectCatalog(root);
+    catalog.load();
+    const local = path.join(root, '.migent', 'config.local.yaml');
+    writeFileSync(local, 'plugins:\n  summarizer:\n    enabled: false\n');
+    expect(observe(catalog, () => {
+      catalog.reloadConfig();
+    })).toEqual([{ project: root, kind: 'config' }]);
+    expect(observe(catalog, () => {
+      catalog.reloadConfig();
+    })).toEqual([]);
+    writeFileSync(local, 'plugins:\n  summarizer:\n    enabled: true\n');
+    expect(observe(catalog, () => {
+      catalog.reloadConfig();
+    })).toEqual([{ project: root, kind: 'config' }]);
+    writeFileSync(path.join(root, '.migent', 'config.yaml'), 'schema_version: 1\nplugins: {}\n');
+    expect(observe(catalog, () => {
+      catalog.reloadConfig();
+    })).toEqual([{ project: root, kind: 'config' }]);
+  });
 });

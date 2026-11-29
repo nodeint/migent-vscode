@@ -55,6 +55,14 @@ const blocked = {
 };
 const completed = { status: 'completed', latest_execution_id: '0003-x--attempt-01' };
 
+/** The same session while a summary read's `session.lock` is alive: the display state is Running. */
+function withReadLock(raw: Record<string, unknown>): SessionSnapshot {
+  const base = snapshot(raw);
+  const lock = { kind: 'alive', pid: 1, host: 'h', foreignHost: false, startedAt: 0, heartbeatAt: 0 } as unknown as SessionSnapshot['lock'];
+  const status = parseStatus(JSON.stringify({ session_id: 's1', ...raw }));
+  return { ...base, lock, displayState: deriveDisplayState({ status, statusError: null, manifest: 'ok' }, lock) };
+}
+
 let root = '';
 let listener: Listener = () => undefined;
 const snapshots = new Map<string, SessionSnapshot>();
@@ -117,6 +125,22 @@ describe('StateNotifier', () => {
     const [text, ...labels] = window.showErrorMessage.mock.calls[0] as string[];
     expect(text).toBe(NOTICES['notify.failed'].text({ label: 'T', where: '', cause: null, quota: null }));
     expect(labels).toEqual([LABELS.continue, LABELS.viewLog]);
+  });
+
+  it('stays silent when a summary read\'s lock makes a settled session briefly Running and then releases it', () => {
+    for (const raw of [completed, blocked, failed('0001-plan--attempt-01')]) {
+      snapshots.set('s1', snapshot(raw));
+      start();
+      for (const fn of [...Object.values(window), commands.executeCommand]) fn.mockClear();
+      snapshots.set('s1', withReadLock(raw));
+      listener(change());
+      expect(snapshots.get('s1')?.displayState.state).toBe('running');
+      snapshots.set('s1', snapshot(raw));
+      listener(change());
+      for (const fn of Object.values(window)) expect(fn).not.toHaveBeenCalled();
+      expect(commands.executeCommand).not.toHaveBeenCalled();
+      notifier.dispose();
+    }
   });
 
   it('shows the blocked and completed entries with their buttons', async () => {

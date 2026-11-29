@@ -26,6 +26,10 @@ export const METRICS_RELATIVE_PATH = path.join(PLUGINS_DIRNAME, METRICS_PLUGIN_D
 /** The next plugin's folder inside `plugins/` (CLI 0.10.1 and later). */
 export const NEXT_PLUGIN_DIRNAME = 'next';
 export const RECOMMENDATIONS_FILENAME = 'recommendations.json';
+/** The summarizer plugin's id and folder inside `plugins/` (CLI 0.11.0 and later). */
+export const SUMMARIZER_PLUGIN_ID = 'summarizer';
+export const SUMMARIZER_PLUGIN_DIRNAME = 'summarizer';
+export const SUMMARY_FILENAME = 'summary.md';
 /** The session-relative recommendations file written by the next plugin (CLI 0.10.1 and later). */
 export const RECOMMENDATIONS_RELATIVE_PATH = path.join(PLUGINS_DIRNAME, NEXT_PLUGIN_DIRNAME, RECOMMENDATIONS_FILENAME);
 /** The CLI's per-session title overlay (CLI 0.5.6 and later); written only by `session rename`. */

@@ -300,6 +300,7 @@ function load() {
     'session/questionsCopy.js',
     'session/sessionHeader.js',
     'session/overviewProgress.js',
+    'session/summary.js',
     'session/overview.js',
     'session/results.js',
     'session/metrics.js',
