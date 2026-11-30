@@ -250,3 +250,16 @@ describe('nextStepAction', () => {
     expect(nextStepAction('completed', { state: 'invalid', detail: 'x', suggestions: [], recommendations: NO_RECOMMENDATIONS })).toBeNull();
   });
 });
+
+describe('buildOverviewModel digest', () => {
+  const digest = { stale: true, pluginOff: false, blocks: [{ type: 'rule' as const }] };
+
+  it('carries the digest through and defaults to none', () => {
+    expect(buildOverviewModel(sourceInput({ digest })).digest).toEqual(digest);
+    expect(buildOverviewModel(sourceInput()).digest).toBeNull();
+  });
+
+  it('has no digest for an unavailable session', () => {
+    expect(buildOverviewModel(sourceInput({ snapshots: [], digest })).digest).toBeNull();
+  });
+});

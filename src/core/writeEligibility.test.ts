@@ -1,7 +1,9 @@
+import os from 'node:os';
+
 import { describe, expect, it } from 'vitest';
 
 import type { SessionSnapshot } from './model';
-import { checkWrite, describeBlock } from './writeEligibility';
+import { checkWrite, checkWriteDuringRead, describeBlock } from './writeEligibility';
 
 function snapshotWith(lock: SessionSnapshot['lock']): SessionSnapshot {
   return {
@@ -36,6 +38,10 @@ describe('checkWrite', () => {
     const check = checkWrite({ capability: 'ok', snapshot: foreign });
     expect(check).toMatchObject({ ok: false, reason: 'foreign-lock', host: 'other', pid: 9 });
     expect(checkWrite({ capability: 'ok', snapshot: snapshotWith({ kind: 'none' }) })).toEqual({ ok: true });
+  });
+
+  it('does not treat a background summary read as a busy operation', () => {
+    expect(checkWrite({ capability: 'ok', pendingPhase: 'Reading summary' })).toEqual({ ok: true });
   });
 
   it('blocks a duplicate while an operation is pending', () => {
@@ -75,5 +81,21 @@ describe('describeBlock', () => {
     expect(
       describeBlock({ reason: 'foreign-lock', host: null, pid: null, heartbeatAt: null, recovery: 'refresh' }),
     ).toBe('Another process holds this session (unknown).');
+  });
+});
+
+describe('checkWriteDuringRead', () => {
+  const alive = (host: string | null): SessionSnapshot =>
+    snapshotWith({ kind: 'alive', pid: 1, host, heartbeatAt: null, foreignHost: true });
+
+  it('ignores the read lock, including an unknown owner, but not a confirmed other host', () => {
+    expect(checkWriteDuringRead({ capability: 'ok', snapshot: alive(os.hostname()), hostname: os.hostname() }).ok).toBe(true);
+    expect(checkWriteDuringRead({ capability: 'ok', snapshot: alive(null), hostname: os.hostname() }).ok).toBe(true);
+    const foreign = checkWriteDuringRead({ capability: 'ok', snapshot: alive('elsewhere'), hostname: os.hostname() });
+    expect(foreign).toMatchObject({ ok: false, reason: 'foreign-lock' });
+  });
+
+  it('still refuses an unusable CLI', () => {
+    expect(checkWriteDuringRead({ capability: 'missing', snapshot: alive(null), hostname: 'h' }).ok).toBe(false);
   });
 });

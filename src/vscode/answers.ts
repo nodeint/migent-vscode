@@ -251,8 +251,8 @@ export class AnswerSubmitter {
   /** The authoritative state right now: refreshed from disk, then judged. Null means the batch may be sent. */
   #blockNow(request: AnswerRequest): string | null {
     const { context, sessionId, target } = request;
-    context.store.refreshSession(sessionId);
-    const snapshot = context.store.snapshot(sessionId);
+    // Judged on the snapshot `refreshSession` built; a listener inside the refresh can replace the cached one.
+    const snapshot = context.store.refreshSession(sessionId);
     if (snapshot === undefined) return text('prompts.sessionUnavailable');
     const blocked = this.#control.answerBlock(context, snapshot, true);
     if (blocked !== null) return blocked;
@@ -284,12 +284,16 @@ export class AnswerSubmitter {
    * the target is refreshed and the capability, lock, exact membership and fingerprint are verified again
    * immediately before dispatch. Acceptance is decided only from the persisted question records.
    */
-  public async submit(request: AnswerRequest): Promise<AnswerSubmission> {
+  public async submit(request: AnswerRequest, held?: GateHandle): Promise<AnswerSubmission> {
     const { context, sessionId } = request;
     const runtime = this.#control.runtime(context);
-    if (runtime === undefined) return { kind: 'blocked', reason: text('prompts.cliUnavailable') };
-    const handle = this.#control.gate.tryAcquire(this.#control.sessionKey(context.key, sessionId), 'Sending reply');
+    if (runtime === undefined) {
+      held?.release();
+      return { kind: 'blocked', reason: text('prompts.cliUnavailable') };
+    }
+    const handle = held ?? (await this.#control.entry.acquire({ context, sessionId }, 'Sending reply'));
     if (handle === null) return { kind: 'blocked', reason: text('prompts.operationBusy') };
+    handle.setPhase('Sending reply');
     const file = await this.#writeReply(request);
     const blocked = file.kind === 'error' ? text('prompts.answersNotSaved', { detail: file.detail }) : this.#blockNow(request);
     if (file.kind === 'error' || blocked !== null) {

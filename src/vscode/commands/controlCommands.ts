@@ -12,6 +12,7 @@ import { askTask, askTitle, LAUNCH_MODE_ITEMS, titleOf } from '../launchPrompts'
 import { notify } from '../notices';
 import { pickProject } from '../pick';
 import type { ProjectContext } from '../projects';
+import { continueUnderHold, stopSession } from '../sessionEntry';
 import { isMetaFileNode } from '../views/projectNodes';
 import { type CommandHost, resolveWith } from './sessionCommands';
 
@@ -222,15 +223,20 @@ async function start(control: ControlService, host: CommandHost, arg: unknown): 
     notify('control.draftUnsaved');
     return;
   }
-  // The identity is re-read after the save, so a stale snapshot never starts the wrong state.
-  const snapshot = target.context.store.snapshot(target.sessionId);
-  const workflowId = snapshot?.manifest?.workflow_id;
-  if (snapshot === undefined || !isPrepared(snapshot)) {
+  // The gate is taken before the first state check, so a summary read's lock never makes a prepared session look
+  // not prepared. The identity is read again under that hold, so a stale snapshot never starts the wrong state.
+  const entered = await control.entry.enterOrExplain(target, 'Starting');
+  if (entered === undefined) return;
+  const { handle, snapshot } = entered;
+  const workflowId = snapshot.manifest?.workflow_id;
+  if (!isPrepared(snapshot)) {
+    handle.release();
     vscode.window.setStatusBarMessage(text('prompts.noLongerPrepared'), INFO_MESSAGE_MS);
   } else if (workflowId === undefined) {
+    handle.release();
     notify('control.noWorkflowRecorded');
   } else {
-    await control.runPrepared(target.context, snapshot, workflowId);
+    await control.runPrepared(target.context, { snapshot, workflowId }, handle);
   }
 }
 
@@ -251,13 +257,12 @@ export function registerControlCommands(
     vscode.commands.registerCommand('migent.session.continue', async (arg: unknown) => {
       const resolved = await resolveWith(host, arg, { title: text('prompts.continueWhich'), isEligible: isContinuable });
       if (resolved === undefined) return;
-      const { context, snapshot } = resolved;
-      if (!(await control.ensureWritable(context, snapshot))) return;
-      await control.continueSession(context, snapshot);
+      const target = { context: resolved.context, sessionId: resolved.snapshot.sessionId };
+      await continueUnderHold(control, target, isContinuable);
     }),
     vscode.commands.registerCommand('migent.session.cancel', async (arg: unknown) => {
       const resolved = await resolveWith(host, arg, { title: text('prompts.stopWhich'), isEligible: isRunning });
-      if (resolved !== undefined) await control.cancel(resolved.context, resolved.snapshot);
+      if (resolved !== undefined) await stopSession(control, resolved.context, resolved.snapshot);
     }),
   ];
 }

@@ -120,6 +120,38 @@ session files in the project, so `control.integration.test.ts` drives the contro
 gate, watcher and store: concurrent Run, Stop then Continue, Prepare then Save & Run, foreign and own locks, and
 gate release after a failed command. Quick Pick and Input Box prompts are not driven.
 
+The fixture CLI models `session show <id> --json [--summary]` of CLI 0.11.0 (its output is checked against the
+published `SessionSnapshot` contract in `fixtureConformance.test.ts`). Like the real CLI it creates `session.lock`
+only when nobody holds it and removes it afterwards, and it logs each call to `fake-show.log`. It reads
+`plugins/summarizer/summary.md` and the `basis_seq` of `summary.meta.json`, reports `stale` from the events after
+that sequence, and takes the summarizer's enabled flag from `config.local.yaml` or `config.yaml`. Environment
+variables shape it: `MIGENT_FAKE_SHOW_HOLD_MS` keeps the lock for that long, `MIGENT_FAKE_SHOW_REAP` appends a
+repair event on the first N calls, `MIGENT_FAKE_SHOW_HANG` appends an event, takes the lock and never finishes,
+and `MIGENT_FAKE_SHOW_DESCENDANT` leaves a launcher descendant that outlives `show` without keeping its pipes:
+`held` takes `session.lock` for the whole read and keeps it afterwards, `late` lets `show` take and release the lock
+and has the descendant take it only once the file named by `MIGENT_FAKE_DESCENDANT_START` exists. The descendant
+removes its lock once the file named by `MIGENT_FAKE_DESCENDANT_END` exists. `MIGENT_FAKE_RUN_HOLD` makes
+`session run|continue` wait on a file before it looks at the lock, and `MIGENT_FAKE_LOCK_REFUSES` makes it refuse
+when a lock exists, like the real CLI, and log the refusal to `fake-refused.log`. `fake-order.log` records every
+`show`, `run` and `continue` start in order.
+
+`summary.integration.test.ts` drives the Overview Summary through it: one read per opening and none from the read's
+own lock events, the rendered Overview with Summary right after Status, the rendered Overview without a stored
+summary (no Summary section, the other sections present, and no notification or diagnostic), live refresh from the
+events, the summary file, a deleted `plugins/` folder and the config, a finite read count with reaping, and three
+hanging reads followed by quiet and exactly one successful Refresh read. `summaryOrder.integration.test.ts` holds a
+read on the lock with a second read pending and invokes the production entry points, asserting the order in
+`fake-order.log` and one dispatch each: Save & Run, Reply and Stop through their commands, and the Questions Send,
+Continue and Continue without reply through the rendered page. For those, the host's model is rendered in the real
+page scripts (`pageRenderer.integration.test.ts`, a fake DOM over the production `media/` scripts) while the store
+shows the read's lock, the enabled button is clicked, and the message the page emits goes to the panel's handler.
+Three launcher-descendant cases queue the Overview Continue behind the read and use the fixture signals to tell a lock
+that clears before the re-check (one dispatch, no refusal), a lock still held at the re-check (the existing
+`already running` message, nothing dispatched, the gate released), and a lock that arrives after the re-check (one
+dispatch, the CLI's own `being run by another process` refusal, the gate released). The shared helpers live in
+`summarySupport.integration.test.ts`. Only the long scenarios set a longer `deadlineMs`; the hang one needs it because
+three production read timeouts alone take 30 seconds.
+
 After the watcher probe, the suite runs the host scenarios in
 `monitoring.integration.test.ts`. They activate the extension in the fixture
 workspace and write files from Node, as the Migent CLI would, then wait for the
@@ -209,9 +241,9 @@ time.
 The fixture CLI implements `session rename` (it writes only `title.json`, takes no lock) and, with
 `MIGENT_FAKE_IDS=numeric`, gives new sessions numeric ids.
 
-### Session drafts and CLI 0.10.1 behavior
+### Session drafts and CLI 0.11.0 behavior
 
-The fixture CLI models 0.10.1 by default. `session prepare` writes an empty `task.md` and a schema 8 `workflow.yaml`.
+The fixture CLI models 0.11.0 by default. `session prepare` writes an empty `task.md` and a schema 8 `workflow.yaml`.
 `session run --session` rejects a draft whose `id` differs from the manifest, or an empty `task.md`, with exit 2
 before writing anything; otherwise it freezes the draft as `workflow.frozen.yaml`. `session continue` keeps the
 frozen copy. `MIGENT_FAKE_PREFLIGHT=fail` makes `session run`

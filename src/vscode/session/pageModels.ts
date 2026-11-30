@@ -4,7 +4,7 @@ import { readRecentEvents } from '../../core/eventTail';
 import { listExecutions } from '../../core/executions';
 import { readInputIndex } from '../../core/humanInput';
 import { readMetrics } from '../../core/metrics';
-import { buildOverviewModel, type OverviewInput } from '../../core/overviewModel';
+import { buildOverviewModel, type OverviewDigest, type OverviewInput } from '../../core/overviewModel';
 import { eventsPath, sessionDir } from '../../core/paths';
 import { attemptRecords, type QuestionAttempt, questionAttempts } from '../../core/questionHistory';
 import { pendingQuestions, type QuestionEntry, readQuestions } from '../../core/questions';
@@ -70,6 +70,12 @@ function resultsInputOf(entry: PageEntry, registry: ProjectRegistry): ResultsInp
   };
 }
 
+/** Reads the caller already holds: the cached summary digest and the recorded questions. */
+interface OverviewPageExtras {
+  digest?: OverviewDigest | null;
+  records?: readonly QuestionEntry[];
+}
+
 /**
  * The Overview data: the results input plus the executions, stage plan and recent
  * events. Events are read only while the session is Running; the tab still posts
@@ -78,7 +84,7 @@ function resultsInputOf(entry: PageEntry, registry: ProjectRegistry): ResultsInp
 export function buildOverviewPage(
   entry: PageEntry,
   registry: ProjectRegistry,
-  records: readonly QuestionEntry[] = questionRecords(entry, registry),
+  { digest = null, records = questionRecords(entry, registry) }: OverviewPageExtras = {},
 ): SessionPageModel {
   const context = registry.project(entry.project);
   const snapshot = context?.store.snapshot(entry.sessionId);
@@ -87,6 +93,7 @@ export function buildOverviewPage(
     executions: [],
     plan: { kind: 'missing' },
     events: [],
+    digest,
   };
   if (context !== undefined && snapshot !== undefined) {
     input.executions = listExecutions(input.sessionDirPath);

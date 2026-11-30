@@ -232,8 +232,8 @@ export class ReplyService implements vscode.Disposable {
   #validate(meta: DraftMeta): { context: ProjectContext; snapshot: SessionSnapshot; target: ReplyTarget } | string {
     const context = this.#registry.project(meta.project);
     if (context === undefined) return text('prompts.projectClosed');
-    context.store.refreshSession(meta.sessionId);
-    const snapshot = context.store.snapshot(meta.sessionId);
+    // Judged on the snapshot `refreshSession` built; a listener inside the refresh can replace the cached one.
+    const snapshot = context.store.refreshSession(meta.sessionId);
     if (snapshot === undefined) return text('prompts.sessionUnavailable');
     const target = snapshot.replyTargets.find((candidate) => candidate.executionId === meta.executionId);
     if (target === undefined) return text('prompts.replyTargetGone');
@@ -249,11 +249,9 @@ export class ReplyService implements vscode.Disposable {
     if (content === undefined) return { kind: 'blocked', reason: text('prompts.replyNotSaved') };
     const body = replyText(content);
     if (body === '') return { kind: 'blocked', reason: text('prompts.writeFirst') };
-    const checked = this.#validate(meta);
-    if (typeof checked === 'string') return { kind: 'blocked', reason: checked };
-    const { context, snapshot, target } = checked;
-    const handle = this.#acquire(context, snapshot, meta);
-    if (typeof handle === 'string') return { kind: 'blocked', reason: handle };
+    const entered = await this.#enter(meta);
+    if (typeof entered === 'string') return { kind: 'blocked', reason: entered };
+    const { context, handle, target } = entered;
     const replyFile = path.join(this.#dir, `send-${randomUUID()}.txt`);
     const input: SendInput = { context, meta, target, text: body, content, replyFile, onPhase };
     try {
@@ -267,14 +265,23 @@ export class ReplyService implements vscode.Disposable {
     }
   }
 
-  /** The session gate once the send is allowed, or the reason it is not. */
-  #acquire(context: ProjectContext, snapshot: SessionSnapshot, meta: DraftMeta): GateHandle | string {
-    const handle = this.#control.gate.tryAcquire(this.#control.sessionKey(context.key, meta.sessionId), 'Sending reply');
+  /**
+   * The gate is taken before the first state check, so a summary read's lock cannot hide the target. The target is
+   * validated and the session judged under that hold; a refusal releases it and returns the reason.
+   */
+  async #enter(
+    meta: DraftMeta,
+  ): Promise<{ context: ProjectContext; handle: GateHandle; target: ReplyTarget } | string> {
+    const context = this.#registry.project(meta.project);
+    if (context === undefined) return text('prompts.projectClosed');
+    const handle = await this.#control.entry.acquire({ context, sessionId: meta.sessionId }, 'Sending reply');
     if (handle === null) return text('prompts.operationBusy');
-    const blocked = this.#control.answerBlock(context, snapshot, true);
-    if (blocked === null) return handle;
+    const checked = this.#validate(meta);
+    const refused =
+      typeof checked === 'string' ? checked : this.#control.answerBlock(checked.context, checked.snapshot, true);
+    if (refused === null && typeof checked !== 'string') return { context, handle, target: checked.target };
     handle.release();
-    return blocked;
+    return refused ?? text('prompts.sessionUnavailable');
   }
 
   async #dispatch(input: SendInput, handle: { release: () => void }): Promise<SendResult> {

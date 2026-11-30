@@ -120,13 +120,26 @@
     });
   }
 
+  /** The stored session summary, after Status; absent without one. Notes say Stale and plugin off. */
+  function renderDigest(model) {
+    const { digest } = model;
+    if (!digest) return null;
+    const words = text.summary;
+    const children = [];
+    if (digest.stale) children.push(el('p', words.stale, 'mg-muted'));
+    if (digest.pluginOff) children.push(el('p', words.pluginOff, 'mg-muted'));
+    children.push(window.MigentSessionSummary.render(digest.blocks));
+    return ui.section(words.title, { note: words.note, surface: true, children });
+  }
+
   function render(root, model, host) {
     page = host;
     const progress = window.MigentSessionOverviewProgress;
     const results = window.MigentSessionResults.sections(model, page);
-    // The one section order: Status, Outputs, Next steps, Progress, Latest activity, Child sessions, then the Details grid of the source session (no section).
+    // The one section order: Status, Summary, Outputs, Next steps, Progress, Latest activity, Child sessions, then the Details grid of the source session (no section).
     const parts = [
       renderStatus(model),
+      renderDigest(model),
       results.outputs,
       results.next,
       progress.renderProgress(model),

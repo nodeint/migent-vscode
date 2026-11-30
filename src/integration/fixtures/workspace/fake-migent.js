@@ -10,7 +10,7 @@
 //                        Migent 0.8.0 one: record writes the answer event and the next execution's input.json,
 //                        fail-after-record writes only the event.
 //   MIGENT_FAKE_LEGACY   1 behaves like CLI 0.3.1: `prepare` writes no task.md and no workflow.yaml, `--version` says 0.3.1.
-//                        Otherwise it models 0.10.1: `prepare` writes an empty task.md and an editable workflow.yaml;
+//                        Otherwise it models 0.11.0: `prepare` writes an empty task.md and an editable workflow.yaml;
 //                        `run --session` validates the draft (its `id:` must match the manifest, task.md must not be
 //                        empty) and exits 2 before writing anything, else freezes it as workflow.frozen.yaml;
 //                        `continue` keeps the frozen copy.
@@ -23,6 +23,22 @@
 //   MIGENT_FAKE_REPLY    how `session continue --stage --reply-file` treats a reply to an ordinary blocker (a session
 //                        with no questions.json): consume (default; the new execution's prompt carries the reply),
 //                        ignore (a new execution without the reply, exit 0), reject (exit 2, nothing written)
+//   MIGENT_FAKE_SHOW_HOLD_MS  how long `session show` keeps `session.lock` (default 0: taken and released at once)
+//   MIGENT_FAKE_SHOW_REAP     N makes the first N `session show` calls append one repair event, like a reaped orphan
+//   MIGENT_FAKE_SHOW_HANG     1 makes `session show` append an event, take the lock and never finish (killed on timeout)
+//   MIGENT_FAKE_SHOW_DESCENDANT  a launcher descendant that outlives `show` without keeping its pipes. `held`: it
+//                        takes `session.lock` for the whole read and keeps it after `show` exits. `late`: `show` takes
+//                        and releases the lock as usual, and the descendant takes it only once the file named by
+//                        MIGENT_FAKE_DESCENDANT_START exists.
+//   MIGENT_FAKE_DESCENDANT_END  a file path: the descendant removes its lock once that file exists (20 s at most)
+//   MIGENT_FAKE_RUN_HOLD      a file path: `session run|continue` creates it and waits until it is deleted, before
+//                        looking at the lock (so a test acts after the extension dispatched)
+//   MIGENT_FAKE_LOCK_REFUSES  1 makes `session run|continue` exit 2 when a live lock exists, like the real CLI,
+//                        and log the refusal to `fake-refused.log`
+//   `fake-order.log` records `show` and `run|continue` starts in order, one word per line.
+//   `session show <id> --json [--summary]` logs one line per call (timestamp, argv) to `fake-show.log`, takes
+//   `session.lock` only when nobody holds it, and reads `plugins/summarizer/summary.md` (basis_seq from
+//   `summary.meta.json`) and the summarizer's enabled flag from config.local.yaml or config.yaml.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -64,6 +80,146 @@ function newSessionId() {
   if (process.env.MIGENT_FAKE_IDS !== 'numeric') return crypto.randomUUID();
   const used = fs.existsSync(sessionsDir) ? fs.readdirSync(sessionsDir).map(Number).filter(Number.isInteger) : [];
   return String(Math.max(0, ...used) + 1);
+}
+
+// `session show <id> --json [--summary]` (CLI 0.11.0): the lock, the optional repair and the summary the real CLI gives.
+function readEvents(id) {
+  const file = path.join(dirOf(id), 'events.jsonl');
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [];
+}
+
+function appendEvent(id, event) {
+  const seq = readEvents(id).length + 1;
+  fs.appendFileSync(
+    path.join(dirOf(id), 'events.jsonl'),
+    JSON.stringify({ v: 1, seq, event, timestamp: new Date().toISOString(), execution_id: '0001-plan--attempt-01' }) + '\n',
+  );
+}
+
+function summarizerEnabled() {
+  const disabled = /summarizer:\s*\n\s+enabled:\s*false/;
+  for (const name of ['config.local.yaml', 'config.yaml']) {
+    const file = path.join(process.cwd(), '.migent', name);
+    if (fs.existsSync(file) && disabled.test(fs.readFileSync(file, 'utf8'))) return false;
+  }
+  return true;
+}
+
+function showSummary(id) {
+  const dir = path.join(dirOf(id), 'plugins', 'summarizer');
+  const file = path.join(dir, 'summary.md');
+  if (!fs.existsSync(file)) return null;
+  const metaFile = path.join(dir, 'summary.meta.json');
+  const basis = fs.existsSync(metaFile) ? JSON.parse(fs.readFileSync(metaFile, 'utf8')).basis_seq : 0;
+  const stale = readEvents(id).some((event) => event.seq > basis && !String(event.event).startsWith('plugin.'));
+  return { path: 'plugins/summarizer/summary.md', basis_seq: basis, stale, text: fs.readFileSync(file, 'utf8') };
+}
+
+function recordOrder(kind) {
+  fs.appendFileSync(path.join(process.cwd(), 'fake-order.log'), kind + '\n');
+}
+
+function lockBody(nonce) {
+  const now = new Date().toISOString();
+  return { pid: process.pid, host: os.hostname(), started_at: now, heartbeat_at: now, nonce };
+}
+
+// A launcher descendant that keeps or takes the lock after the CLI exits, without keeping the stdio pipes.
+function spawnDescendant(lockFile) {
+  const start = process.env.MIGENT_FAKE_DESCENDANT_START ?? '';
+  const end = process.env.MIGENT_FAKE_DESCENDANT_END ?? '';
+  const code = [
+    "const fs = require('fs');",
+    'const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);',
+    `const lock = ${JSON.stringify(lockFile)}, start = ${JSON.stringify(start)}, end = ${JSON.stringify(end)};`,
+    'while (start && !fs.existsSync(start)) sleep(10);',
+    'const now = new Date().toISOString();',
+    `fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, host: ${JSON.stringify(os.hostname())}, started_at: now, heartbeat_at: now, nonce: 'descendant' }));`,
+    'const limit = Date.now() + 20000;',
+    'while (!(end && fs.existsSync(end)) && Date.now() < limit) sleep(20);',
+    'fs.rmSync(lock, { force: true });',
+  ].join('\n');
+  const child = require('node:child_process').spawn(process.execPath, ['-e', code], { detached: true, stdio: 'ignore' });
+  child.unref();
+  fs.appendFileSync(path.join(process.cwd(), 'fake-pids.log'), `${child.pid}\n`);
+}
+
+function showSnapshot(id) {
+  const statusFile = path.join(dirOf(id), 'status.json');
+  const current = fs.existsSync(statusFile) ? JSON.parse(fs.readFileSync(statusFile, 'utf8')) : {};
+  const snapshot = {
+    session_id: id,
+    workflow_id: current.workflow_id ?? null,
+    status: current.status ?? 'prepared',
+    updated_at: current.updated_at ?? null,
+    events_cursor: readEvents(id).length,
+    execution_id: null,
+    execution_status: null,
+    latest_execution_id: current.latest_execution_id ?? null,
+    latest_execution_status: null,
+    outcome: null,
+    questions: [],
+    outputs: {},
+    outputs_not_produced: [],
+    running_stages: [],
+    skipped_stages: [],
+    blocked_by_execution_ids: [],
+    blocker: null,
+    baseline: null,
+    plugins: {
+      active: [{ id: 'summarizer', version: '0.11.0', enabled: summarizerEnabled(), advisory: false }],
+      invocations: [],
+      added_after_freeze: null,
+      live_unavailable: null,
+      holds: [],
+      freeze_mismatch: null,
+      unrecorded: [],
+    },
+  };
+  if (args.includes('--summary')) snapshot.summary = showSummary(id);
+  return snapshot;
+}
+
+function show() {
+  const id = args[2];
+  fs.appendFileSync(path.join(process.cwd(), 'fake-show.log'), JSON.stringify({ at: Date.now(), args }) + '\n');
+  recordOrder('show');
+  if (!fs.existsSync(dirOf(id))) {
+    console.error(`Session ${id} not found.`);
+    process.exit(2);
+  }
+  const lockFile = path.join(dirOf(id), 'session.lock');
+  // Like the real CLI, `show` takes the lock only when nobody holds it.
+  const isOwner = !fs.existsSync(lockFile);
+  const descendant = process.env.MIGENT_FAKE_SHOW_DESCENDANT ?? '';
+  const isHanded = isOwner && descendant === 'held';
+  if (isHanded) {
+    // The descendant holds the lock from the start and keeps it after `show` exits.
+    spawnDescendant(lockFile);
+    while (!fs.existsSync(lockFile)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  } else if (isOwner) {
+    writeJson(lockFile, lockBody('show'));
+    if (descendant === 'late') spawnDescendant(lockFile);
+  }
+  const counter = path.join(dirOf(id), '.fake-show-count');
+  const calls = (fs.existsSync(counter) ? Number(fs.readFileSync(counter, 'utf8')) : 0) + 1;
+  fs.writeFileSync(counter, String(calls));
+  if (isOwner && calls <= Number(process.env.MIGENT_FAKE_SHOW_REAP ?? 0)) appendEvent(id, 'execution.reaped');
+  // A hanging `show` hangs on every call, also when a killed earlier call left its lock behind.
+  if (process.env.MIGENT_FAKE_SHOW_HANG === '1') {
+    appendEvent(id, 'execution.reaped');
+    if (!fs.existsSync(lockFile)) writeJson(lockFile, lockBody('show'));
+    setInterval(() => undefined, 1000);
+    return;
+  }
+  const finish = () => {
+    console.log(JSON.stringify(showSnapshot(id)));
+    if (isOwner && !isHanded) fs.rmSync(lockFile, { force: true });
+    process.exit(0);
+  };
+  const holdMs = Number(process.env.MIGENT_FAKE_SHOW_HOLD_MS ?? 0);
+  if (holdMs > 0) setTimeout(finish, holdMs);
+  else finish();
 }
 
 // `session rename <id> <title> --json`: like the real CLI, takes no lock and writes only title.json.
@@ -363,12 +519,24 @@ function writeFailureReport(id, executionId, code) {
 }
 
 function run() {
+  recordOrder(args[1]);
   if (option('--reply-file') === undefined) {
     fs.appendFileSync(path.join(process.cwd(), 'fake-argv.log'), JSON.stringify(args) + '\n');
   }
   if (args[1] === 'run') preflight();
   const workflow = option('--workflow');
   const id = option('--session') ?? (args[1] === 'continue' ? args[2] : create(workflow, option('--task') ?? 'task'));
+  const runHold = process.env.MIGENT_FAKE_RUN_HOLD;
+  if (runHold) {
+    fs.writeFileSync(runHold, 'held');
+    while (fs.existsSync(runHold)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
+  if (process.env.MIGENT_FAKE_LOCK_REFUSES === '1' && fs.existsSync(path.join(dirOf(id), 'session.lock'))) {
+    const refusal = `Session ${id} is being run by another process.`;
+    fs.appendFileSync(path.join(process.cwd(), 'fake-refused.log'), refusal + '\n');
+    console.error(refusal);
+    process.exit(2);
+  }
   if (option('--reply-file') !== undefined) answer(id);
   if (!IS_LEGACY && fs.existsSync(draftOf(id))) {
     if (args[1] === 'run') {
@@ -639,7 +807,7 @@ function doctor() {
 }
 
 if (args[0] === '--version') {
-  console.log(IS_LEGACY ? 'migent 0.3.1' : 'migent 0.10.1');
+  console.log(IS_LEGACY ? 'migent 0.3.1' : 'migent 0.11.0');
 } else if (args[0] === 'workflow' && args[1] === 'validate' && !IS_LEGACY) {
   workflowValidate();
 } else if ((args[0] === 'workflow' || args[0] === 'config') && args[1] === 'save' && !IS_LEGACY) {
@@ -659,6 +827,8 @@ if (args[0] === '--version') {
   run();
 } else if (args[0] === 'session' && args[1] === 'cancel') {
   cancel();
+} else if (args[0] === 'session' && args[1] === 'show' && !IS_LEGACY) {
+  show();
 } else if (args[0] === 'session' && args[1] === 'rename' && !IS_LEGACY) {
   rename();
 } else if (args[0] === 'session' && args[1] === 'complete' && !IS_LEGACY) {

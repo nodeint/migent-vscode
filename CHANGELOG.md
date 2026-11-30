@@ -5,6 +5,12 @@
 - The Session header now shows the status and workflow id, the session title, and labeled facts (Stage, Elapsed,
   Last updated); the Overview Status card drops its duplicate badge and shows a message, facts and actions.
   ([#96](https://github.com/nodeint/migent-vscode/pull/96))
+- The Session Overview shows the summary the Migent summarizer plugin stored for the session, right after Status, as
+  Markdown, with a Stale marker when the session changed after it was written and a note when the plugin is off. It
+  is read through `migent session show --json --summary`. Starting a Continue, Reply, Answer or another action while
+  the read runs now waits for it instead of being refused; the session may briefly show as Running during a read.
+  ([#97](https://github.com/nodeint/migent-vscode/issues/97))
+- Require Migent CLI 0.11.0 or newer; the contracts pin and the fixture CLI now model 0.11.0.
 - The Session Overview Status card of a blocked session now shows the recorded blocker with its stage and attempt.
   ([#95](https://github.com/nodeint/migent-vscode/pull/95))
 

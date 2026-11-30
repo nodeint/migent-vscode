@@ -186,23 +186,25 @@ export class SessionStore {
    * rebuilt only to learn whether it became exempt (for example, resumed and Running);
    * it stays hidden, silently, otherwise.
    */
-  public refreshSession(sessionId: string): void {
+  public refreshSession(sessionId: string): SessionSnapshot | undefined {
     const hasMarker = this.hasMarker(sessionId);
     this.syncScanEntry(sessionId, hasMarker);
     if (!hasMarker) {
       this.removeSession(sessionId);
-      return;
+      return undefined;
     }
     const read = this.buildSnapshot(sessionId);
     const current = this.#sessions.get(sessionId);
     if (current !== undefined) {
       const next = this.withReplyTargets(read);
       if (!sameBody(next, current)) this.#setSession(sessionId, next, 'updated');
-      return;
+      return next;
     }
-    if (this.#hidden.has(sessionId) && !isRetentionExempt(read)) return;
-    this.#setSession(sessionId, this.withReplyTargets(read), 'added');
+    if (this.#hidden.has(sessionId) && !isRetentionExempt(read)) return undefined;
+    const added = this.withReplyTargets(read);
+    this.#setSession(sessionId, added, 'added');
     this.enforceLimit();
+    return added;
   }
 
   public removeSession(sessionId: string): void {

@@ -12,6 +12,7 @@ import {
   GetNativeOptionList,
   isValid,
   PrepareResult,
+  SessionSnapshot,
   validationIssues,
 } from '@nodeint/migent-contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -39,7 +40,7 @@ function expectConforms(schema: TSchema, value: unknown): void {
 }
 
 // The integration suite trusts the fixture CLI; this keeps it from drifting from the published contracts.
-describe('fixture CLI JSON output conforms to the CLI 0.10.1 contracts', () => {
+describe('fixture CLI JSON output conforms to the CLI 0.11.0 contracts', () => {
   it('session prepare', () => {
     expectConforms(PrepareResult, fixtureJson(['session', 'prepare', 'A title', '--workflow', 'demo']));
   });
@@ -63,5 +64,17 @@ describe('fixture CLI JSON output conforms to the CLI 0.10.1 contracts', () => {
     const config = ['config', 'save', '-', '--scope', 'project', '--format', 'yaml', '--preserve-comments', '--json'];
     expectConforms(AuthoringEnvelope, fixtureJson(workflow, 'id: demo\n'));
     expectConforms(AuthoringEnvelope, fixtureJson(config, 'schema_version: 8\n'));
+  });
+
+  it('session show with and without a stored summary', () => {
+    const sessionDir = path.join(dir, '.migent', 'sessions', 's1');
+    mkdirSync(path.join(sessionDir, 'plugins', 'summarizer'), { recursive: true });
+    const show = ['session', 'show', 's1', '--json', '--summary'];
+    expectConforms(SessionSnapshot, fixtureJson(show));
+    expect(fixtureJson(show)).toMatchObject({ summary: null });
+    writeFileSync(path.join(sessionDir, 'plugins', 'summarizer', 'summary.md'), '# Hi\n');
+    const withSummary = fixtureJson(show);
+    expectConforms(SessionSnapshot, withSummary);
+    expect(withSummary).toMatchObject({ summary: { stale: false, text: '# Hi\n' }, plugins: { live_unavailable: null } });
   });
 });

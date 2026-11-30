@@ -52,6 +52,8 @@ export async function settledRevision(env: Env, id: { project: string; sessionId
 export interface Scenario {
   name: string;
   run: (env: Env) => Promise<void>;
+  /** A longer deadline than the default, for the one scenario that waits out several CLI timeouts. */
+  deadlineMs?: number;
 }
 
 export const migentPath = (root: string, ...parts: string[]): string => path.join(root, '.migent', ...parts);
@@ -317,7 +319,7 @@ async function runScenario(scenario: Scenario): Promise<number> {
   changes.length = 0;
   const started = Date.now();
   console.log(`RUN  ${scenario.name}`);
-  failed += await attempt('scenario', scenario.name, () => withTimeout(scenario.run(env), SCENARIO_TIMEOUT_MS));
+  failed += await attempt('scenario', scenario.name, () => withTimeout(scenario.run(env), scenario.deadlineMs ?? SCENARIO_TIMEOUT_MS));
   if (failed === 0) console.log(`PASS ${scenario.name} (${Date.now() - started} ms)`);
   return failed + (await attempt('scenario cleanup', scenario.name, () => opened.dispose()));
 }

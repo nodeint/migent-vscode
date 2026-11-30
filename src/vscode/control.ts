@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
 import * as vscode from 'vscode';
@@ -21,15 +21,28 @@ import {
   type RunSettings,
 } from '../core/controlArgs';
 import type { SessionSnapshot } from '../core/model';
-import { type GateHandle, type GateKey, OperationGate } from '../core/operationGate';
+import {
+  type GateHandle,
+  type GateKey,
+  OperationGate,
+  SUMMARY_READ_PHASE,
+} from '../core/operationGate';
 import { sessionLabel } from '../core/sessionPresentation';
-import { checkWrite, describeBlock, type WriteBlock, type WriteCheck } from '../core/writeEligibility';
+import {
+  checkWrite,
+  checkWriteDuringRead,
+  describeBlock,
+  type WriteBlock,
+  type WriteCheck,
+} from '../core/writeEligibility';
 import { text } from '../text';
 import { PROGRESS_MESSAGES } from '../text/notices';
 import type { CapabilityService } from './capability';
-import { isRejectedStart, reportCompleted, runDoctor, runRename } from './controlHelpers';
+import { isEffectConfirmed, isRejectedStart, reportCompleted, runDoctor, runRename,sessionOfTask,writeTaskText } from './controlHelpers';
+import { acquireForeground } from './foregroundGate';
 import { notify, progress, show } from './notices';
 import type { ProjectContext, ProjectRegistry } from './projects';
+import { SessionEntry } from './sessionEntry';
 import { type PreparedSession, preparedSession, reportFailure } from './workflowDraft';
 
 const INFO_MESSAGE_MS = 5000;
@@ -42,8 +55,6 @@ const PREPARE_TIMEOUT_MS = 30_000;
 const STATUS_MESSAGE_MS = 3000;
 /** `session cancel` exits 2 when the session does not exist, is not running, or runs elsewhere. */
 const CANCEL_REFUSED_EXIT = 2;
-/** `<session-id>/task.md` relative to `.migent/sessions`. */
-const TASK_PATH_PARTS = 2;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -90,6 +101,8 @@ interface RunState {
  */
 export class ControlService implements vscode.Disposable {
   public readonly gate = new OperationGate();
+  /** How foreground actions take a session's gate ahead of any background summary read. */
+  public readonly entry = new SessionEntry(this.gate);
   readonly #registry: ProjectRegistry;
   readonly #capability: CapabilityService;
   readonly #output: vscode.LogOutputChannel;
@@ -110,17 +123,37 @@ export class ControlService implements vscode.Disposable {
   }
 
   /** The write check for a target: CLI capability, a foreign lock, and any operation already pending. */
-  public check(context: ProjectContext, snapshot?: SessionSnapshot): WriteCheck {
-    const pending = snapshot === undefined ? undefined : this.gate.current(context.key, snapshot.sessionId)?.phase;
+  public check(context: ProjectContext, snapshot?: SessionSnapshot, held?: GateHandle): WriteCheck {
+    const current = snapshot === undefined ? undefined : this.gate.current(context.key, snapshot.sessionId)?.phase;
+    // The caller's own hold is not another operation.
+    const pending = held !== undefined && this.gate.holds(held) ? undefined : current;
     return checkWrite({ capability: this.#capability.state(context.key).kind, snapshot, pendingPhase: pending });
   }
 
-  /** Explain a blocked write with its recovery action. Returns true when the write may proceed. */
-  public async ensureWritable(context: ProjectContext, snapshot?: SessionSnapshot): Promise<boolean> {
-    const check = this.check(context, snapshot);
+  /**
+   * Explain a blocked write with its recovery action. Returns true when the write may proceed. With `held`, a
+   * refusal releases the hold before any notification, so a recovery command never meets the caller's hold.
+   */
+  public async ensureWritable(
+    context: ProjectContext,
+    snapshot?: SessionSnapshot,
+    held?: GateHandle,
+  ): Promise<boolean> {
+    const check = this.check(context, snapshot, held);
     if (check.ok) return true;
+    held?.release();
     await this.#explain(check);
     return false;
+  }
+
+  /** Project and session id of the editor document `uri`, when it is a session's `task.md`. */
+  public sessionOfTask(uri: vscode.Uri): { context: ProjectContext; sessionId: string } | undefined {
+    return sessionOfTask(this.#registry.projects(), uri);
+  }
+
+  /** The gate handle of a run this extension started, if it still holds the session. */
+  public activeRun(context: ProjectContext, sessionId: string): GateHandle | undefined {
+    return this.#handles.get(this.#handleKey(context, sessionId));
   }
 
   async #explain(block: WriteBlock): Promise<void> {
@@ -199,14 +232,23 @@ export class ControlService implements vscode.Disposable {
   }
 
   /** Start the prepared session `snapshot` (Save & Run). */
-  public async runPrepared(context: ProjectContext, snapshot: SessionSnapshot, workflowId: string): Promise<void> {
-    if (!(await this.ensureWritable(context, snapshot))) return;
-    await this.#execute(context, {
-      key: this.#sessionKey(context, snapshot.sessionId),
-      args: runPreparedArgs({ sessionId: snapshot.sessionId, workflowId }, this.settings(context)),
-      title: text('prompts.running', { label: sessionLabel(snapshot) }),
-      sessionId: snapshot.sessionId,
-    });
+  public async runPrepared(
+    context: ProjectContext,
+    prepared: { snapshot: SessionSnapshot; workflowId: string },
+    held?: GateHandle,
+  ): Promise<void> {
+    const { snapshot, workflowId } = prepared;
+    if (!(await this.ensureWritable(context, snapshot, held))) return;
+    await this.#execute(
+      context,
+      {
+        key: this.#sessionKey(context, snapshot.sessionId),
+        args: runPreparedArgs({ sessionId: snapshot.sessionId, workflowId }, this.settings(context)),
+        title: text('prompts.running', { label: sessionLabel(snapshot) }),
+        sessionId: snapshot.sessionId,
+      },
+      held,
+    );
   }
 
   /**
@@ -214,6 +256,11 @@ export class ControlService implements vscode.Disposable {
    * nothing is queued for when it is released.
    */
   public answerBlock(context: ProjectContext, snapshot: SessionSnapshot, hasGate = false): string | null {
+    if (this.gate.current(context.key, snapshot.sessionId)?.phase === SUMMARY_READ_PHASE) {
+      const capability = this.#capability.state(context.key).kind;
+      const read = checkWriteDuringRead({ capability, snapshot, hostname: os.hostname() });
+      return read.ok ? null : describeBlock(read);
+    }
     const check = hasGate
       ? checkWrite({ capability: this.#capability.state(context.key).kind, snapshot })
       : this.check(context, snapshot);
@@ -243,24 +290,32 @@ export class ControlService implements vscode.Disposable {
   }
 
   /** Resume a stopped session with its own workflow definition. */
-  public async continueSession(context: ProjectContext, snapshot: SessionSnapshot): Promise<void> {
-    await this.#continue(context, snapshot, { isOnce: false });
+  public async continueSession(context: ProjectContext, snapshot: SessionSnapshot, held?: GateHandle): Promise<void> {
+    await this.#continue(context, snapshot, { isOnce: false, held });
   }
 
   /** Dispatch the next eligible stage once (`--once`), without resetting revision counts. */
-  public async continueOnce(context: ProjectContext, snapshot: SessionSnapshot): Promise<void> {
-    await this.#continue(context, snapshot, { isOnce: true });
+  public async continueOnce(context: ProjectContext, snapshot: SessionSnapshot, held?: GateHandle): Promise<void> {
+    await this.#continue(context, snapshot, { isOnce: true, held });
   }
 
-  async #continue(context: ProjectContext, snapshot: SessionSnapshot, options: { isOnce: boolean }): Promise<void> {
-    if (!(await this.ensureWritable(context, snapshot))) return;
+  async #continue(
+    context: ProjectContext,
+    snapshot: SessionSnapshot,
+    options: { isOnce: boolean; held?: GateHandle },
+  ): Promise<void> {
+    if (!(await this.ensureWritable(context, snapshot, options.held))) return;
     const input = { sessionId: snapshot.sessionId, once: options.isOnce };
-    await this.#execute(context, {
-      key: this.#sessionKey(context, snapshot.sessionId),
-      args: continueArgs(input, this.settings(context)),
-      title: text(options.isOnce ? 'prompts.runNextStage' : 'prompts.continuing', { label: sessionLabel(snapshot) }),
-      sessionId: snapshot.sessionId,
-    });
+    await this.#execute(
+      context,
+      {
+        key: this.#sessionKey(context, snapshot.sessionId),
+        args: continueArgs(input, this.settings(context)),
+        title: text(options.isOnce ? 'prompts.runNextStage' : 'prompts.continuing', { label: sessionLabel(snapshot) }),
+        sessionId: snapshot.sessionId,
+      },
+      options.held,
+    );
   }
 
   /** `session prepare`, then (optionally) the user's task text. Returns the real file paths. */
@@ -304,30 +359,19 @@ export class ControlService implements vscode.Disposable {
       return undefined;
     }
     const taskFile = path.resolve(context.root, prepared.taskPath);
-    await this.#writeTask(taskFile, input.taskText);
+    await writeTaskText(taskFile, input.taskText);
     context.store.refreshSession(prepared.sessionId);
     return preparedSession(context, prepared.sessionId, taskFile);
   }
 
-  /** `session prepare` has already written an empty `task.md`, so the user's task replaces it. */
-  async #writeTask(file: string, content = ''): Promise<void> {
-    try {
-      await writeFile(file, content, { encoding: 'utf8' });
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      notify('control.taskNotWritten', { detail });
-    }
-  }
-
   /** `session repair` under the session's gate; the rebuilt `status.json` returns through the watcher. */
-  public async repair(context: ProjectContext, snapshot: SessionSnapshot): Promise<void> {
-    if (!(await this.ensureWritable(context, snapshot))) return;
-    const launch = this.#launch(context);
-    if (launch === undefined) return;
+  public async repair(context: ProjectContext, snapshot: SessionSnapshot, held?: GateHandle): Promise<void> {
     const id = snapshot.sessionId;
-    const handle = this.gate.tryAcquire(this.#sessionKey(context, id), 'Repairing');
-    if (handle === null) {
-      vscode.window.setStatusBarMessage(text('prompts.operationBusy'), INFO_MESSAGE_MS);
+    const handle = await this.entry.hold({ context, sessionId: id }, 'Repairing', held);
+    if (handle === null) return;
+    const launch = this.#launch(context);
+    if (launch === undefined || !(await this.ensureWritable(context, snapshot, handle))) {
+      handle.release();
       return;
     }
     try {
@@ -353,14 +397,13 @@ export class ControlService implements vscode.Disposable {
    * `session complete` under the session's gate. The CLI appends the completion event and publishes outputs;
    * the new state returns through the watcher. Missing required artifacts are warned on stderr but still complete.
    */
-  public async complete(context: ProjectContext, snapshot: SessionSnapshot): Promise<void> {
-    if (!(await this.ensureWritable(context, snapshot))) return;
-    const launch = this.#launch(context);
-    if (launch === undefined) return;
+  public async complete(context: ProjectContext, snapshot: SessionSnapshot, held?: GateHandle): Promise<void> {
     const id = snapshot.sessionId;
-    const handle = this.gate.tryAcquire(this.#sessionKey(context, id), 'Completing');
-    if (handle === null) {
-      vscode.window.setStatusBarMessage(text('prompts.operationBusy'), INFO_MESSAGE_MS);
+    const handle = await this.entry.hold({ context, sessionId: id }, 'Completing', held);
+    if (handle === null) return;
+    const launch = this.#launch(context);
+    if (launch === undefined || !(await this.ensureWritable(context, snapshot, handle))) {
+      handle.release();
       return;
     }
     try {
@@ -398,16 +441,17 @@ export class ControlService implements vscode.Disposable {
   }
 
   /** Ask the session's runner to stop. Cancelled is shown only once persisted state agrees. */
-  public async cancel(context: ProjectContext, snapshot: SessionSnapshot): Promise<void> {
+  public async cancel(context: ProjectContext, snapshot: SessionSnapshot, held?: GateHandle): Promise<void> {
     const check = checkWrite({ capability: this.#capability.state(context.key).kind, snapshot });
     const launch = this.#launch(context);
     if (!check.ok || launch === undefined) {
+      held?.release();
       if (!check.ok) await this.#explain(check);
       return;
     }
     const id = snapshot.sessionId;
     const existing = this.#handles.get(this.#handleKey(context, id));
-    const handle = existing ?? this.gate.tryAcquire(this.#sessionKey(context, id), 'Stopping');
+    const handle = existing ?? held ?? this.gate.tryAcquire(this.#sessionKey(context, id), 'Stopping');
     if (handle === null) {
       vscode.window.setStatusBarMessage(text('prompts.operationBusy'), INFO_MESSAGE_MS);
       return;
@@ -465,24 +509,12 @@ export class ControlService implements vscode.Disposable {
     state.handle.release();
   }
 
-  /** Whether persisted state shows the command had an effect on the session. */
-  #isConfirmed(context: ProjectContext, sessionId: string, before: SessionSnapshot | undefined): boolean {
-    const now = context.store.snapshot(sessionId);
-    if (now === undefined) return false;
-    if (now.lock.kind === 'alive') return true;
-    if (before === undefined) return now.status !== null;
-    return (
-      now.status?.latest_execution_id !== before.status?.latest_execution_id ||
-      now.displayState.state !== before.displayState.state
-    );
-  }
-
   async #reconcile(context: ProjectContext, state: RunState): Promise<boolean> {
     const { sessionId, before } = state;
     if (sessionId === undefined) return false;
     for (let attempt = 0; attempt < RECONCILE_ATTEMPTS; attempt += 1) {
       context.store.refreshSession(sessionId);
-      if (this.#isConfirmed(context, sessionId, before)) return true;
+      if (isEffectConfirmed(context, sessionId, before)) return true;
       await sleep(RECONCILE_DELAY_MS);
     }
     return false;
@@ -509,10 +541,19 @@ export class ControlService implements vscode.Disposable {
     context.store.refreshSession(id);
   }
 
-  async #execute(context: ProjectContext, job: Job): Promise<string | undefined> {
+  async #execute(context: ProjectContext, job: Job, held?: GateHandle): Promise<string | undefined> {
     const launch = this.#launch(context);
-    if (launch === undefined) return undefined;
-    const handle = this.gate.tryAcquire(job.key, 'Starting');
+    if (launch === undefined) {
+      held?.release();
+      return undefined;
+    }
+    held?.setPhase('Starting');
+    // A launch key is never queued behind a summary read; a session key takes the foreground path.
+    const handle =
+      held ??
+      (job.key.kind === 'session'
+        ? await acquireForeground(this.gate, job.key, 'Starting')
+        : this.gate.tryAcquire(job.key, 'Starting'));
     if (handle === null) {
       vscode.window.setStatusBarMessage(text('prompts.actionBusy'), INFO_MESSAGE_MS);
       return undefined;
@@ -563,21 +604,10 @@ export class ControlService implements vscode.Disposable {
     // Keep the gate until a later refresh shows an effect: a silent re-enable could duplicate the run.
     const { before } = state;
     const unsubscribe = context.store.onDidChange((event) => {
-      if (event.sessionId !== sessionId || !this.#isConfirmed(context, sessionId, before)) return;
+      if (event.sessionId !== sessionId || !isEffectConfirmed(context, sessionId, before)) return;
       unsubscribe();
       this.#release(context, state);
     });
     await this.#offerRecovery(show('control.statusNotConfirmed', undefined));
-  }
-
-  /** Project of the editor document `uri` and its session id, when it is a session's `task.md`. */
-  public sessionOfTask(uri: vscode.Uri): { context: ProjectContext; sessionId: string } | undefined {
-    for (const context of this.#registry.projects()) {
-      const relative = path.relative(path.join(context.root, '.migent', 'sessions'), uri.fsPath);
-      const parts = relative.split(path.sep);
-      if (relative.startsWith('..') || path.isAbsolute(relative) || parts.length !== TASK_PATH_PARTS) continue;
-      if (parts[1] === 'task.md') return { context, sessionId: parts[0] };
-    }
-    return undefined;
   }
 }

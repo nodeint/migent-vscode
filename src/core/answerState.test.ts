@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type BatchStateInput, refreshBatchState } from './answerState';
+import { type BatchStateInput, canContinueRecorded, refreshBatchState } from './answerState';
 import { batchFingerprint } from './questionAnswers';
 import { questionEntry, questionItem } from './testHelpers';
 
@@ -65,5 +65,41 @@ describe('refreshBatchState', () => {
   it('does not move a submission in flight or uncertain', () => {
     expect(refreshBatchState(input({ state: 'sending', current: [] }))).toBeNull();
     expect(refreshBatchState(input({ state: 'unconfirmed', current: [] }))).toBeNull();
+  });
+});
+
+describe('canContinueRecorded', () => {
+  const recorded = (overrides: Partial<BatchStateInput> = {}): BatchStateInput =>
+    input({ state: 'recorded-waiting', current: [], history: [answered], ...overrides });
+
+  it('is true while the answers are recorded and the stage has not continued', () => {
+    expect(canContinueRecorded(recorded())).toBe(true);
+  });
+
+  it('is false once the stage continued', () => {
+    const later = [
+      { id: '0001-plan--attempt-01', stage: 'plan' },
+      { id: '0002-plan--attempt-02', stage: 'plan' },
+    ];
+    expect(canContinueRecorded(recorded({ executions: later }))).toBe(false);
+  });
+
+  it('is false when a record of a larger batch is lost, though the surviving ones are answered', () => {
+    const second = questionItem('2', { ...pending, question: 'Second?' });
+    const batch = [pending, second];
+    const whole = (history: ReturnType<typeof questionEntry>[]): BatchStateInput =>
+      recorded({ fingerprint: batchFingerprint(batch), history });
+    const entries = batch.map((item) => questionEntry(item, { status: 'answered', answer: { selected: ['A'], text: null } }));
+    expect(canContinueRecorded(whole(entries))).toBe(true);
+    expect(canContinueRecorded(whole(entries.slice(0, 1)))).toBe(false);
+    expect(canContinueRecorded(whole(entries.slice(1)))).toBe(false);
+  });
+
+  it('is false when the records are missing, unreadable, pending or for another batch', () => {
+    expect(canContinueRecorded(recorded({ history: null }))).toBe(false);
+    expect(canContinueRecorded(recorded({ history: [] }))).toBe(false);
+    expect(canContinueRecorded(recorded({ history: [{ ...answered, status: 'pending' }] }))).toBe(false);
+    const other = questionEntry({ ...pending, execution_id: '0009-x--attempt-01' }, { status: 'answered', answer: { selected: ['A'], text: null } });
+    expect(canContinueRecorded(recorded({ history: [other] }))).toBe(false);
   });
 });

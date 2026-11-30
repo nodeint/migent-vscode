@@ -4,6 +4,7 @@ import { isCompletable } from '../../core/completeEligibility';
 import { manifestRole } from '../../core/manifest';
 import type { SessionSnapshot } from '../../core/model';
 import type { ReplyTarget } from '../../core/model';
+import type { GateHandle, OperationPhase } from '../../core/operationGate';
 import { blockKind, replyPrompt } from '../../core/replyFlow';
 import { sessionLabel, sessionTitle } from '../../core/sessionPresentation';
 import { normalizeRenameTitle, validateRenameTitle } from '../../core/sessionTitle';
@@ -93,10 +94,23 @@ function promptReply(prompt: string): Promise<QuickReply | undefined> {
   });
 }
 
-async function reply(host: CommandHost, replies: ReplyService, arg: unknown): Promise<void> {
-  const resolved = await resolveWith(host, arg, { title: text('prompts.replyWhichSession'), isEligible: hasReplyTargets });
+interface ReplyDeps {
+  host: CommandHost;
+  control: ControlService;
+  replies: ReplyService;
+}
+
+async function reply({ host, control, replies }: ReplyDeps, arg: unknown): Promise<void> {
+  const query = { title: text('prompts.replyWhichSession'), isEligible: hasReplyTargets };
+  const resolved = await resolveWith(host, arg, query);
   if (resolved === undefined) return;
-  const { context, snapshot } = resolved;
+  const { context } = resolved;
+  // Targets depend on the display state, which a summary read's lock turns Running: capture them under a short hold.
+  const snapshot = await control.entry.capture({ context, sessionId: resolved.snapshot.sessionId });
+  if (snapshot === undefined) {
+    vscode.window.setStatusBarMessage(text('prompts.sessionGone'), INFO_MESSAGE_MS);
+    return;
+  }
   const targets = snapshot.replyTargets;
   if (targets.length === 0) {
     explainNoReply(snapshot);
@@ -158,17 +172,70 @@ async function discardReply(replies: ReplyService, arg: unknown): Promise<void> 
   if (await confirm('reply.discardConfirm')) await replies.discard(meta);
 }
 
+interface Check {
+  phase: OperationPhase;
+  isEligible: (snapshot: SessionSnapshot) => boolean;
+  refuse: (snapshot: SessionSnapshot) => void;
+}
+
+/** A check hold: the session's gate, a refreshed snapshot, and the action's own eligibility on it. */
+async function checked(
+  control: ControlService,
+  target: { context: ProjectContext; sessionId: string },
+  check: Check,
+): Promise<{ handle: GateHandle; snapshot: SessionSnapshot } | undefined> {
+  const { context } = target;
+  const entered = await control.entry.enterOrExplain(target, check.phase);
+  if (entered === undefined) return undefined;
+  if (!check.isEligible(entered.snapshot)) {
+    entered.handle.release();
+    check.refuse(entered.snapshot);
+    return undefined;
+  }
+  // A refusal here releases the hold before its notification.
+  if (!(await control.ensureWritable(context, entered.snapshot, entered.handle))) return undefined;
+  return entered;
+}
+
 async function continueOnce(
   control: ControlService,
   context: ProjectContext,
   snapshot: SessionSnapshot,
 ): Promise<void> {
-  if (!canRunOnce(snapshot)) {
-    vscode.window.setStatusBarMessage(text('prompts.noStageOnce', { label: sessionLabel(snapshot) }), INFO_MESSAGE_MS);
-    return;
-  }
-  if (!(await control.ensureWritable(context, snapshot))) return;
-  await control.continueOnce(context, snapshot);
+  const held = await checked(control, { context, sessionId: snapshot.sessionId }, {
+    phase: 'Starting',
+    isEligible: canRunOnce,
+    refuse: (current) => {
+      const label = sessionLabel(current);
+      vscode.window.setStatusBarMessage(text('prompts.noStageOnce', { label }), INFO_MESSAGE_MS);
+    },
+  });
+  if (held !== undefined) await control.continueOnce(context, held.snapshot, held.handle);
+}
+
+/**
+ * A confirmed action checks under a hold, releases it before the modal, and takes it again for dispatch, repeating
+ * the check on the post-wait snapshot. No modal holds the gate.
+ */
+async function confirmed(
+  control: ControlService,
+  target: { context: ProjectContext; snapshot: SessionSnapshot },
+  action: {
+    phase: OperationPhase;
+    isEligible: (snapshot: SessionSnapshot) => boolean;
+    refuse: (snapshot: SessionSnapshot) => void;
+    confirm: (snapshot: SessionSnapshot) => Promise<boolean>;
+    run: (snapshot: SessionSnapshot, held: GateHandle) => Promise<void>;
+  },
+): Promise<void> {
+  const { context } = target;
+  const { sessionId } = target.snapshot;
+  const checkHold = await checked(control, { context, sessionId }, action);
+  if (checkHold === undefined) return;
+  checkHold.handle.release();
+  if (!(await action.confirm(checkHold.snapshot))) return;
+  const dispatch = await checked(control, { context, sessionId }, action);
+  if (dispatch !== undefined) await action.run(dispatch.snapshot, dispatch.handle);
 }
 
 async function continueWithoutReply(
@@ -176,32 +243,38 @@ async function continueWithoutReply(
   context: ProjectContext,
   snapshot: SessionSnapshot,
 ): Promise<void> {
-  // An unanswered human question cannot be bypassed: the CLI keeps it pending.
-  if (!isOrdinaryBlocker(snapshot)) {
-    explainNoReply(snapshot);
-    return;
-  }
-  if (!(await control.ensureWritable(context, snapshot))) return;
-  if (!(await confirm('reply.continueWithoutConfirm', { label: sessionLabel(snapshot) }))) return;
-  await control.continueSession(context, snapshot);
+  await confirmed(control, { context, snapshot }, {
+    phase: 'Starting',
+    // An unanswered human question cannot be bypassed: the CLI keeps it pending.
+    isEligible: isOrdinaryBlocker,
+    refuse: explainNoReply,
+    confirm: (current) => confirm('reply.continueWithoutConfirm', { label: sessionLabel(current) }),
+    run: (current, held) => control.continueSession(context, current, held),
+  });
 }
 
 async function repair(control: ControlService, context: ProjectContext, snapshot: SessionSnapshot): Promise<void> {
-  if (!isRepairable(snapshot)) {
-    vscode.window.setStatusBarMessage(text('prompts.stopFirst'), INFO_MESSAGE_MS);
-    return;
-  }
-  if (!(await control.ensureWritable(context, snapshot))) return;
-  if (await confirm('reply.repairConfirm', { label: sessionLabel(snapshot) })) await control.repair(context, snapshot);
+  await confirmed(control, { context, snapshot }, {
+    phase: 'Repairing',
+    isEligible: isRepairable,
+    refuse: () => {
+      vscode.window.setStatusBarMessage(text('prompts.stopFirst'), INFO_MESSAGE_MS);
+    },
+    confirm: (current) => confirm('reply.repairConfirm', { label: sessionLabel(current) }),
+    run: (current, held) => control.repair(context, current, held),
+  });
 }
 
 async function complete(control: ControlService, context: ProjectContext, snapshot: SessionSnapshot): Promise<void> {
-  if (!isCompletable(snapshot)) {
-    vscode.window.setStatusBarMessage(text('prompts.notCompletable', { label: sessionLabel(snapshot) }), INFO_MESSAGE_MS);
-    return;
-  }
-  if (!(await control.ensureWritable(context, snapshot))) return;
-  if (await confirm('reply.completeConfirm', { label: sessionLabel(snapshot) })) await control.complete(context, snapshot);
+  await confirmed(control, { context, snapshot }, {
+    phase: 'Completing',
+    isEligible: isCompletable,
+    refuse: (current) => {
+      vscode.window.setStatusBarMessage(text('prompts.notCompletable', { label: sessionLabel(current) }), INFO_MESSAGE_MS);
+    },
+    confirm: (current) => confirm('reply.completeConfirm', { label: sessionLabel(current) }),
+    run: (current, held) => control.complete(context, current, held),
+  });
 }
 
 async function rename(control: ControlService, context: ProjectContext, snapshot: SessionSnapshot): Promise<void> {
@@ -266,7 +339,7 @@ export function registerReplyCommands({ host, control, replies, capability }: De
     actions.push(register(action.id, (arg) => runAction({ host, control }, action, arg)));
   }
   return [
-    register('migent.session.reply', (arg) => reply(host, replies, arg)),
+    register('migent.session.reply', (arg) => reply({ host, control, replies }, arg)),
     register('migent.session.sendReply', (arg) => sendReply(replies, arg)),
     register('migent.session.discardReply', (arg) => discardReply(replies, arg)),
     ...actions,

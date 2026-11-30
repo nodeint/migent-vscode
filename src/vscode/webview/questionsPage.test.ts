@@ -247,7 +247,7 @@ function load() {
     }),
   });
   const media = path.join(__dirname, '../../../media');
-  for (const file of ['shared/utils.js', 'shared/icons.js', 'shared/copy.js', 'shared/dom.js', 'shared/components.js', 'shared/form.js', 'shared/page.js', 'shared/agentform.js', 'shared/draftpage.js', 'workfloweditor/workflowCopy.js', 'workfloweditor/workflowModel.js', 'workfloweditor/workflowForm.js', 'session/sessionCopy.js', 'session/overviewCopy.js', 'session/resultsCopy.js', 'session/metricsCopy.js', 'session/sessionWorkflowCopy.js', 'session/questionsCopy.js', 'session/sessionHeader.js', 'session/overviewProgress.js', 'session/overview.js', 'session/results.js', 'session/metrics.js', 'session/workflow.js', 'session/questions.js', 'session/session.js']) vm.runInContext(readFileSync(path.join(media, file), 'utf8'), context);
+  for (const file of ['shared/utils.js', 'shared/icons.js', 'shared/copy.js', 'shared/dom.js', 'shared/components.js', 'shared/form.js', 'shared/page.js', 'shared/agentform.js', 'shared/draftpage.js', 'workfloweditor/workflowCopy.js', 'workfloweditor/workflowModel.js', 'workfloweditor/workflowForm.js', 'session/sessionCopy.js', 'session/overviewCopy.js', 'session/resultsCopy.js', 'session/metricsCopy.js', 'session/sessionWorkflowCopy.js', 'session/questionsCopy.js', 'session/sessionHeader.js', 'session/overviewProgress.js', 'session/summary.js', 'session/overview.js', 'session/results.js', 'session/metrics.js', 'session/workflow.js', 'session/questions.js', 'session/session.js']) vm.runInContext(readFileSync(path.join(media, file), 'utf8'), context);
   const deliver = (revision: number, next: Record<string, unknown>): void => {
     const data = { type: 'model', revision, identity: { a: 1 }, model: sessionPage(next) };
     for (const handler of windowListeners.message ?? []) handler({ data });
@@ -504,6 +504,30 @@ describe('Questions page', () => {
     expect(page.posted.at(-1)).toEqual({ type: 'submit', revision: 1, fingerprint: 'f1' });
     page.deliver(2, model(2, { canSubmit: false }));
     expect(page.byId('submit').disabled).toBe(true);
+  });
+
+  it('keeps Send and the shortcut working for a valid batch the host allows during a summary read', () => {
+    const page = load();
+    page.deliver(1, model(1, { blockReason: null }));
+    page.byId('q1A').change(true);
+    page.byId('q2B').change(true);
+    expect(page.byId('submit').disabled).toBe(false);
+    page.key({ ctrlKey: true, key: 'Enter' });
+    expect(page.posted.filter((message) => message.type === 'submit')).toHaveLength(1);
+  });
+
+  it('disables Send and shows the reason when the host blocks it, and the shortcut posts nothing', () => {
+    const page = load();
+    page.deliver(
+      1,
+      model(1, { canSubmit: false, blockReason: 'Another process holds this session (elsewhere).' }),
+    );
+    page.byId('q1A').change(true);
+    page.byId('q2B').change(true);
+    expect(page.byId('submit').disabled).toBe(true);
+    page.key({ ctrlKey: true, key: 'Enter' });
+    expect(page.posted.filter((message) => message.type === 'submit')).toHaveLength(0);
+    expect(page.doc.root.textContent).toContain('Another process holds this session');
   });
 
   it('offers one primary action and the recovery actions for each state', () => {

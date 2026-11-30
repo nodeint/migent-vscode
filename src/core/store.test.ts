@@ -145,6 +145,27 @@ describe('SessionStore.load', () => {
     expect(s.snapshot('asking')?.displayState.state).toBe('running');
   });
 
+  it('refreshSession returns the snapshot it built, unaffected by a nested refresh in a listener', () => {
+    mkdirSync(sessionDir('asking'), { recursive: true });
+    writeFileSync(path.join(sessionDir('asking'), 'manifest.yaml'), 'session_id: asking\nworkflow_id: w\ncreated_at: 2026-10-26T09:00:00.000+00:00\nschema_version: 2\n');
+    writeFileSync(path.join(sessionDir('asking'), 'status.json'), '{"session_id":"asking","status":"question"}');
+    const s = store();
+    s.load();
+    const lock = path.join(sessionDir('asking'), 'session.lock');
+    let isNested = false;
+    s.onDidChange(() => {
+      if (isNested) return;
+      isNested = true;
+      writeFileSync(lock, JSON.stringify({ pid: process.pid, host: os.hostname(), started_at: new Date().toISOString(), heartbeat_at: new Date().toISOString(), nonce: 'n' }));
+      s.refreshSession('asking');
+    });
+    writeFileSync(path.join(sessionDir('asking'), 'status.json'), '{"session_id":"asking","status":"blocked"}');
+    const returned = s.refreshSession('asking');
+    expect(returned?.displayState.state).not.toBe('running');
+    expect(s.snapshot('asking')?.displayState.state).toBe('running');
+    expect(s.refreshSession('missing')).toBeUndefined();
+  });
+
   it('emits added events for new sessions and removed for deleted ones', () => {
     const s = store();
     s.load();

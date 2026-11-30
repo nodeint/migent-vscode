@@ -7,6 +7,8 @@ import type {
   GetNativeOption,
   PrepareResult,
   SessionEvent,
+  SessionSnapshot,
+  SessionSummaryField,
   Static,
 } from '@nodeint/migent-contracts';
 import { describe, expect, it } from 'vitest';
@@ -16,7 +18,9 @@ import type { Expect, Same } from './contractDraft';
 import type { ClientChoice, DoctorCheck, parsePrepared } from './controlArgs';
 import type { EventEntry } from './eventTail';
 import type { EXCLUDED_EXECUTION_KEYS, SanitizedExecution } from './metrics';
+import { parseSummaryOutput } from './sessionSummaryRead';
 
+type SnapshotPlugins = NonNullable<Static<typeof SessionSnapshot>['plugins']>;
 type Prepared = NonNullable<ReturnType<typeof parsePrepared>>;
 
 /**
@@ -43,11 +47,23 @@ export type ForwardedFieldsMatchContract = [
   Expect<Same<NonNullable<EventEntry['event']>, SessionEvent>>,
   // Metrics projection: no machine-specific execution key survives the sanitized type.
   Expect<Same<Extract<keyof SanitizedExecution, (typeof EXCLUDED_EXECUTION_KEYS)[number]>, never>>,
+  // Summary read (CLI 0.11.0): the parser consumes these fields, so a contract change to their type must fail here.
+  Expect<Same<Static<typeof SessionSummaryField>['stale'], boolean>>,
+  Expect<Same<Static<typeof SessionSummaryField>['text'], string | undefined>>,
+  Expect<Same<SnapshotPlugins['active'][number]['id'], string>>,
+  Expect<Same<SnapshotPlugins['active'][number]['enabled'], boolean>>,
+  Expect<Same<SnapshotPlugins['live_unavailable'], string | null>>,
 ];
 
 describe('contract binding', () => {
   it('is checked by the compiler', () => {
     const probe: ForwardedFieldsMatchContract extends unknown[] ? true : false = true;
     expect(probe).toBe(true);
+  });
+
+  it('reads a contract-shaped summary snapshot', () => {
+    const summary: Static<typeof SessionSummaryField> = { path: 'plugins/summarizer/summary.md', basis_seq: 4, stale: true, text: '# Done' };
+    const plugins = { live_unavailable: null, active: [{ id: 'summarizer', version: '1.0.0', enabled: false, advisory: false }] };
+    expect(parseSummaryOutput({ summary, plugins })).toEqual({ kind: 'ok', text: '# Done', stale: true, pluginEnabled: false });
   });
 });

@@ -618,6 +618,7 @@ describe('UI kit boundaries', () => {
       'session/metrics.js',
       'session/overview.js',
       'session/overviewProgress.js',
+      'session/summary.js',
       'session/results.js',
     ];
     for (const file of pages) {

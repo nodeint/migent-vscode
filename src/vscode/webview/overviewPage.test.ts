@@ -193,6 +193,7 @@ function pageModel(overrides: Record<string, unknown> = {}) {
       activity: { visible: false },
       actions: { primary: null, secondary: [] },
       nextStep: null,
+      digest: null,
       ...overrides,
     },
   };
@@ -241,6 +242,7 @@ function load() {
     'session/resultsCopy.js',
     'session/sessionHeader.js',
     'session/overviewProgress.js',
+    'session/summary.js',
     'session/overview.js',
     'session/results.js',
     'session/session.js',
@@ -937,6 +939,52 @@ describe('Overview page', () => {
     const stack = page.doc.root.descendants().find((node) => node.children.includes(page.sections()[0] as FakeElement));
     expect(stack?.children.at(-1)).toBe(page.source());
     expect(page.section('Outputs')?.querySelector('.mg-empty')).toBeNull();
+  });
+
+  describe('Summary', () => {
+    const digest = (overrides: Record<string, unknown> = {}) => ({
+      stale: false,
+      pluginOff: false,
+      blocks: [
+        { type: 'heading', level: 1, children: [{ type: 'text', text: 'Title' }] },
+        { type: 'paragraph', children: [{ type: 'text', text: '<b>raw</b> ' }, { type: 'link', href: 'http://e.x', children: [{ type: 'text', text: 'go' }] }] },
+        { type: 'list', ordered: true, start: 3, items: [[{ type: 'paragraph', children: [{ type: 'text', text: 'one' }] }]] },
+        { type: 'code', text: '| a |', info: '' },
+        { type: 'mystery' },
+      ],
+      ...overrides,
+    });
+
+    it('renders right after Status, with links as titled spans and no markup', () => {
+      const page = load();
+      page.deliver(pageModel({ digest: digest() }));
+      expect(page.titles().slice(0, 2)).toEqual(['Status', 'Summary']);
+      const node = page.section('Summary');
+      const all = node?.descendants() ?? [];
+      expect(all.some((child) => child.tagName === 'A')).toBe(false);
+      expect(all.find((child) => child.className.includes('summary-link'))?.attrs.title).toBe('http://e.x');
+      expect(all.find((child) => child.tagName === 'OL')?.attrs.start).toBe('3');
+      expect(all.find((child) => child.tagName === 'PRE')?.textContent).toBe('| a |');
+      expect(node?.textContent).toContain('<b>raw</b>');
+      expect(all.some((child) => child.tagName === 'B')).toBe(false);
+    });
+
+    it('shows the Stale and plugin-off notes only when set', () => {
+      const page = load();
+      page.deliver(pageModel({ digest: digest() }));
+      expect(page.section('Summary')?.textContent).not.toContain('changed after');
+      expect(page.section('Summary')?.textContent).not.toContain('plugin is off');
+      page.deliver(pageModel({ digest: digest({ stale: true }) }));
+      expect(page.section('Summary')?.textContent).toContain('The session changed after this summary was written.');
+      page.deliver(pageModel({ digest: digest({ pluginOff: true }) }));
+      expect(page.section('Summary')?.textContent).toContain('The summarizer plugin is off, so this summary will not update.');
+    });
+
+    it('omits the section without a digest', () => {
+      const page = load();
+      page.deliver(pageModel({ digest: null }));
+      expect(page.titles()).not.toContain('Summary');
+    });
   });
 
   it('shows a count chip only for two or more items', () => {

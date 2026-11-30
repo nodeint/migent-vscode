@@ -1,6 +1,7 @@
 import type { EventEntry } from './eventTail';
 import type { ExecutionEntry } from './executions';
 import type { HumanInputFact } from './humanInput';
+import type { MarkdownBlock } from './markdownBlocks';
 import { type OverviewActions,overviewActions } from './overviewActions';
 import type { QuestionEntry } from './questions';
 import { buildResultsModel, type ResultsInput, type ResultsModel,type ResultsNext } from './resultsModel';
@@ -15,7 +16,16 @@ import type { SessionStagePlan } from './workflowStages';
  * Latest activity and action fields. The host reads executions, the stage plan
  * and recent events; this builder never touches disk.
  */
+/** The stored session summary as an inert block tree, with the CLI's freshness and plugin facts. */
+export interface OverviewDigest {
+  stale: boolean;
+  pluginOff: boolean;
+  blocks: MarkdownBlock[];
+}
+
 export type OverviewModel = ResultsModel & {
+  /** The summarizer's stored summary; null when none is shown. */
+  digest: OverviewDigest | null;
   summary: SessionSummary;
   progress: SessionProgress;
   activity: SessionActivity;
@@ -57,6 +67,8 @@ export interface OverviewInput extends ResultsInput {
   inputs?: ReadonlyMap<string, HumanInputFact>;
   /** Already-read recent events; the host passes none unless the session is Running. */
   events: readonly EventEntry[];
+  /** The cached summary read; the host passes none when nothing is shown. */
+  digest?: OverviewDigest | null;
   /** The recorded questions (`questions.json`); the Status card counts those still pending. */
   questions?: readonly QuestionEntry[];
 }
@@ -71,6 +83,7 @@ export function buildOverviewModel(input: OverviewInput): OverviewModel {
   if (snapshot === undefined) {
     return {
       ...base,
+      digest: null,
       summary: NO_SESSION_SUMMARY,
       progress: { kind: 'empty' },
       activity: { visible: false },
@@ -82,6 +95,7 @@ export function buildOverviewModel(input: OverviewInput): OverviewModel {
   const summary = buildSummary(snapshot, input.executions, pendingCount(input.questions));
   return {
     ...base,
+    digest: input.digest ?? null,
     summary,
     progress: buildProgress({
       executions: input.executions,

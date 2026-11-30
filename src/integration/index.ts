@@ -14,6 +14,8 @@ import { runReplyScenarios } from './reply.integration.test';
 import { runSessionMetricsScenarios } from './sessionMetrics.integration.test';
 import { runSessionsTreeScenarios } from './sessionsTree.integration.test';
 import { runStatusBarScenarios } from './statusBar.integration.test';
+import { runSummaryScenarios } from './summary.integration.test';
+import { runSummaryOrderScenarios } from './summaryOrder.integration.test';
 import { runTimelineScenarios } from './timeline.integration.test';
 import { runWatcherProbe } from './watcherProbe.integration.test';
 import { runWorkflowsProjectScenarios } from './workflowsProject.integration.test';
@@ -47,6 +49,8 @@ const SUITES = [
   runTimelineScenarios,
   runStatusBarScenarios,
   runOverviewScenarios,
+  runSummaryScenarios,
+  runSummaryOrderScenarios,
   runSessionMetricsScenarios,
   runControlScenarios,
   runNextStepScenarios,

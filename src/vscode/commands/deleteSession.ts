@@ -4,6 +4,7 @@ import type { SessionSnapshot } from '../../core/model';
 import type { OperationGate } from '../../core/operationGate';
 import { sessionDir } from '../../core/paths';
 import { sessionLabel } from '../../core/sessionPresentation';
+import { acquireForeground } from '../foregroundGate';
 import { confirm, notify } from '../notices';
 import type { ProjectContext, ProjectRegistry } from '../projects';
 import { isTreeNode } from '../views/nodes';
@@ -50,33 +51,40 @@ function resolveTarget(registry: ProjectRegistry, arg: unknown): DeleteTarget | 
   return { project, sessionId, context, snapshot };
 }
 
-async function removeTarget(host: DeleteHost, target: DeleteTarget, ui: DeleteUI): Promise<void> {
+/** What a delete decided under the hold, so the UI runs only after the hold is released. */
+type DeleteOutcome = { kind: 'skipped' } | { kind: 'running' } | { kind: 'failed'; detail: string };
+
+async function removeUnderHold(
+  host: DeleteHost,
+  target: DeleteTarget,
+  ui: DeleteUI,
+): Promise<DeleteOutcome | { kind: 'busy' }> {
   const { registry, gate } = host;
   const { project, sessionId, context } = target;
-  const handle = gate.tryAcquire({ kind: 'session', project, sessionId }, 'Deleting');
-  if (handle === null) {
-    ui.error({ id: 'deleteSession.busy' });
-    return;
-  }
+  const handle = await acquireForeground(gate, { kind: 'session', project, sessionId }, 'Deleting');
+  if (handle === null) return { kind: 'busy' };
   try {
-    if (registry.project(project) !== context) return;
-    context.store.refreshSession(sessionId);
-    const current = context.store.snapshot(sessionId);
-    if (current === undefined) return;
-    if (current.lock.kind === 'alive' || current.displayState.state === 'running') {
-      ui.error({ id: 'deleteSession.running' });
-      return;
-    }
+    if (registry.project(project) !== context) return { kind: 'skipped' };
+    // The snapshot `refreshSession` built, never a later read of the store.
+    const current = context.store.refreshSession(sessionId);
+    if (current === undefined) return { kind: 'skipped' };
+    if (current.lock.kind === 'alive' || current.displayState.state === 'running') return { kind: 'running' };
     await ui.remove(vscode.Uri.file(sessionDir(context.root, sessionId)));
     context.store.load();
+    return { kind: 'skipped' };
   } catch (error) {
-    ui.error({
-      id: 'deleteSession.failed',
-      params: { detail: error instanceof Error ? error.message : String(error) },
-    });
+    return { kind: 'failed', detail: error instanceof Error ? error.message : String(error) };
   } finally {
     handle.release();
   }
+}
+
+async function removeTarget(host: DeleteHost, target: DeleteTarget, ui: DeleteUI): Promise<void> {
+  const outcome = await removeUnderHold(host, target, ui);
+  // The hold is released before any refusal or failure UI.
+  if (outcome.kind === 'busy') ui.error({ id: 'deleteSession.busy' });
+  else if (outcome.kind === 'running') ui.error({ id: 'deleteSession.running' });
+  else if (outcome.kind === 'failed') ui.error({ id: 'deleteSession.failed', params: { detail: outcome.detail } });
 }
 
 /** Delete only an explicitly selected session, never a fallback selection. */

@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+
 import type { ProjectChangeEvent } from './model';
+import { configLocalPath, configPath } from './paths';
 import { type ProjectConfig, readProjectConfig } from './projectConfig';
 import { Emitter } from './store';
 import {
@@ -10,10 +13,22 @@ import {
 } from './workflows';
 
 const EMPTY_SCAN: WorkflowScan = { state: 'missing', error: null, entries: [] };
+/** The text of both config files, so an edit the display fields do not show (a `plugins:` change) still counts. */
+function configStamp(projectRoot: string): string {
+  const read = (file: string): string | null => {
+    try {
+      return readFileSync(file, 'utf8');
+    } catch {
+      return null;
+    }
+  };
+  return JSON.stringify([read(configPath(projectRoot)), read(configLocalPath(projectRoot))]);
+}
+
 const UNLOADED_CONFIG: ProjectConfig = { state: 'missing', error: null, schemaVersion: null, roles: [], agents: [] };
 
 /**
- * Project metadata that is not a session: workflow files and `config.yaml`. Kept
+ * Project metadata that is not a session: workflow files and the config files. Kept
  * apart from `SessionStore` so a workflow or config edit never reloads sessions.
  * Emits only when the re-read value differs from the cached one.
  */
@@ -23,6 +38,7 @@ export class ProjectCatalog {
   readonly #changes = new Emitter<ProjectChangeEvent>();
   #workflows: WorkflowScan = EMPTY_SCAN;
   #config: ProjectConfig = UNLOADED_CONFIG;
+  #configStamp: string | null = null;
 
   constructor(projectRoot: string) {
     this.projectRoot = projectRoot;
@@ -63,8 +79,10 @@ export class ProjectCatalog {
 
   public reloadConfig(): void {
     const next = readProjectConfig(this.projectRoot);
-    if (JSON.stringify(next) === JSON.stringify(this.#config)) return;
+    const stamp = configStamp(this.projectRoot);
+    if (JSON.stringify(next) === JSON.stringify(this.#config) && stamp === this.#configStamp) return;
     this.#config = next;
+    this.#configStamp = stamp;
     this.#changes.emit({ project: this.projectRoot, kind: 'config' });
   }
 

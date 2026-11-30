@@ -254,6 +254,11 @@ export class ProjectWatcher {
       case 'session-files':
         this.#emitFiles(change.sessionId, [this.#detailTarget(change.target, spec.folder)]);
         return;
+      case 'session-plugins':
+        // A watcher that just appeared on `plugins/` refreshes that level only. The summarizer folder has its own
+        // watcher and reconciles its file, so reporting `summary` here too would ask for the same read twice.
+        this.#emitFiles(change.sessionId, [{ kind: 'next' }]);
+        return;
       default:
     }
   }

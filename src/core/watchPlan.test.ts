@@ -58,9 +58,11 @@ describe('desiredWatches', () => {
     expect(watches.find((watch) => watch.folder === path.join(migent, 'workflows'))?.pattern).toBe('*.{yaml,yml}');
   });
 
-  it('watches plugins/ and plugins/next/ for a retained recommendations target, only while they exist', () => {
-    const plan = input({ retained: [{ kind: 'recommendations', sessionId: 's1' }] });
-    expect(folders(plan)).toEqual(expect.arrayContaining(['.migent/sessions/s1/plugins', '.migent/sessions/s1/plugins/next']));
+  it('watches plugins/, plugins/next/ and plugins/summarizer/ for a retained plugins target, only while they exist', () => {
+    const plan = input({ retained: [{ kind: 'plugins', sessionId: 's1' }] });
+    expect(folders(plan)).toEqual(
+      expect.arrayContaining(['.migent/sessions/s1/plugins', '.migent/sessions/s1/plugins/next', '.migent/sessions/s1/plugins/summarizer']),
+    );
     expect(folders({ ...plan, dirExists: () => false })).not.toContain('.migent/sessions/s1/plugins');
   });
 
@@ -151,7 +153,7 @@ describe('watchTargetKey', () => {
       watchTargetKey({ kind: 'outputs', sessionId: 's1' }),
       watchTargetKey({ kind: 'execution', sessionId: 's1', executionId: 'e1' }),
     ];
-    keys.push(watchTargetKey({ kind: 'recommendations', sessionId: 's1' }));
+    keys.push(watchTargetKey({ kind: 'plugins', sessionId: 's1' }));
     expect(new Set(keys).size).toBe(4);
   });
 });
@@ -186,8 +188,12 @@ describe('classifyPath', () => {
     expect(at('sessions', 's1', 'metrics.json')).toBeNull();
     expect(at('sessions', 's1', 'plugins', 'metrics', 'metrics.json')).toBeNull();
     expect(at('sessions', 's1', 'plugins', 'next', 'recommendations.json')).toMatchObject({ target: { kind: 'next' } });
+    expect(at('sessions', 's1', 'plugins')).toEqual({ kind: 'session-plugins', sessionId: 's1' });
     expect(at('sessions', 's1', 'plugins', 'next')).toMatchObject({ target: { kind: 'next' } });
     expect(at('sessions', 's1', 'plugins', 'next', 'other.json')).toBeNull();
+    expect(at('sessions', 's1', 'plugins', 'summarizer', 'summary.md')).toMatchObject({ target: { kind: 'summary' } });
+    expect(at('sessions', 's1', 'plugins', 'summarizer')).toMatchObject({ target: { kind: 'summary' } });
+    expect(at('sessions', 's1', 'plugins', 'summarizer', 'other.md')).toBeNull();
     expect(at('sessions', 's1', 'outputs')).toMatchObject({ target: { kind: 'outputs' } });
     expect(at('sessions', 's1', 'outputs', 'note.md')).toMatchObject({ target: { kind: 'outputs' } });
   });
@@ -233,6 +239,19 @@ describe('routeSessionChanges', () => {
         { kind: 'execution', executionId: 'e2' },
       ],
     });
+  });
+
+  it('reports the plugins folder as both the recommendations and the summary target', () => {
+    const change = classifyPath(root, path.join(sessions, 's1', 'plugins'));
+    expect(routeSessionChanges(change === null ? [] : [change])).toEqual({
+      shouldRefreshSnapshot: false,
+      targets: [{ kind: 'next' }, { kind: 'summary' }],
+    });
+    const mixed = [
+      classifyPath(root, path.join(sessions, 's1', 'plugins', 'next', 'recommendations.json')),
+      classifyPath(root, path.join(sessions, 's1', 'plugins')),
+    ].filter((entry) => entry !== null);
+    expect(routeSessionChanges(mixed).targets).toEqual([{ kind: 'next' }, { kind: 'summary' }]);
   });
 
   it('does not refresh the snapshot for detail-only changes', () => {
