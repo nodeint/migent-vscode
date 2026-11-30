@@ -1,0 +1,168 @@
+/* Overview tab layout only: the Next steps step card and its session lines. Tokens and shared components live in
+   media/shared/base.css. */
+
+/* Step card: one framed block for something the reader can run. The head is one button (or a static block), then
+   optional parts (reasons, the sessions that ran it), each under its own rule and heading. */
+.ov-step {
+  /* The one text edge: the icon column and its gap. The title, the description and every part below start here. */
+  --ov-step-icon: 16px;
+  --ov-step-edge: calc(var(--ov-step-icon) + var(--mg-space-3));
+  background: var(--mg-surface);
+  border: 1px solid var(--mg-border);
+  border-radius: var(--mg-radius);
+  overflow: clip;
+}
+
+.ov-step--ok {
+  border-left: 3px solid var(--mg-ok);
+}
+
+.ov-step--info {
+  border-left: 3px solid var(--mg-info);
+}
+
+.ov-step--warn {
+  border-left: 3px solid var(--mg-warn);
+}
+
+.ov-step-head {
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-space-2);
+  width: 100%;
+  padding: var(--mg-space-3) var(--mg-space-4);
+  color: var(--mg-fg);
+  text-align: left;
+  background: transparent;
+  border: 0;
+}
+
+.ov-step-head--link {
+  cursor: pointer;
+}
+
+.ov-step-head--link:hover {
+  background: var(--mg-hover);
+}
+
+.ov-step-top {
+  display: flex;
+  align-items: center;
+  gap: var(--mg-space-3);
+  min-width: 0;
+}
+
+.ov-step-lead {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mg-muted);
+  flex: none;
+  width: var(--ov-step-icon);
+  height: var(--ov-step-icon);
+}
+
+.ov-step-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ov-step-alerts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-1);
+}
+
+.ov-step-alerts > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+.ov-step-action {
+  margin-left: auto;
+  flex: none;
+  color: var(--mg-link);
+}
+
+/* The description is aligned under the title, past the leading icon. */
+.ov-step-desc {
+  color: var(--mg-muted);
+  line-height: 1.5;
+  padding-left: var(--ov-step-edge);
+}
+
+.ov-step-part {
+  padding: var(--mg-space-3) var(--mg-space-4) var(--mg-space-3) calc(var(--mg-space-4) + var(--ov-step-edge));
+  border-top: 1px solid var(--mg-border);
+}
+
+.ov-step-part-title {
+  margin-bottom: var(--mg-space-2);
+  color: var(--mg-muted);
+  font-size: 0.85em;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.ov-step-reason {
+  display: flex;
+  gap: var(--mg-space-2);
+  padding: var(--mg-space-1) 0;
+}
+
+.ov-step-tag {
+  flex: none;
+  align-self: flex-start;
+  padding: 0 var(--mg-space-2);
+  font-family: var(--mg-mono);
+  font-size: 0.85em;
+  line-height: 1.7;
+  background: var(--mg-surface-2);
+  border: 1px solid var(--mg-border);
+  border-radius: var(--mg-radius-sm);
+}
+
+/* A session under a step card: one flat line, no frame of its own, so it reads as part of the step. */
+.ov-step-row {
+  font: inherit;
+  display: flex;
+  align-items: center;
+  gap: var(--mg-space-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--mg-space-1) 0;
+  color: var(--mg-fg);
+  text-align: left;
+  background: transparent;
+  border: 0;
+}
+
+button.ov-step-row {
+  cursor: pointer;
+}
+
+button.ov-step-row:hover .ov-step-row-title {
+  text-decoration: underline;
+}
+
+.ov-step-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-step-row-meta {
+  flex: none;
+  color: var(--mg-muted);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+.ov-step-row-afford {
+  display: inline-flex;
+  flex: none;
+  color: var(--mg-muted);
+}

@@ -87,21 +87,15 @@ describe('buildResultsModel', () => {
         declared: true,
         target: 'available',
         launch: { state: 'ready' },
-        children: [{ sessionId: TARGET, title: 'Acknowledge the note.', state: 'Completed', createdAt: expect.any(String) }],
+        children: [
+          { sessionId: TARGET, title: 'Acknowledge the note.', state: 'Completed', stageId: 'ack', createdAt: expect.any(String) },
+        ],
         artifacts: [{ name: 'context_note', output: 'note', path: 'outputs/note.md', availability: 'missing' }],
         recommendedBy: [],
       },
     ]);
-    expect(model.children).toMatchObject([
-      {
-        sessionId: TARGET,
-        title: 'Acknowledge the note.',
-        state: 'Completed',
-        task: null,
-        workflowId: 'probe-target',
-        createdAt: expect.any(String),
-      },
-    ]);
+    // The child ran a suggested workflow, so it shows under that step and not in `otherChildren`.
+    expect(model.otherChildren).toEqual([]);
     expect(JSON.stringify(model)).not.toContain('argv');
   });
 
@@ -174,7 +168,7 @@ describe('buildResultsModel', () => {
       status: { ...target.status!, latest_stage_id: latestStageId },
     });
     const stageOfChild = (child: SessionSnapshot): string | null =>
-      buildResultsModel({ ...input, snapshots: [source, child] }).children[0]?.stageId ?? null;
+      buildResultsModel({ ...input, snapshots: [source, child] }).next.suggestions[0]?.children[0]?.stageId ?? null;
     // B6: `running_stages` is not read, so a running child shows its latest stage like any other state.
     expect(stageOfChild(withStage('blocked', 'review'))).toBe('review');
     expect(stageOfChild(withStage('running', 'review'))).toBe('review');
@@ -362,8 +356,10 @@ describe('session meta and child task', () => {
     const root = tempDir();
     const sourceDir = path.join(root, SOURCE);
     cpSync(capturedDir('handoff-source'), sourceDir, { recursive: true });
+    // Without next.json no step claims the child, so it is listed under the other child sessions.
+    rmSync(path.join(sourceDir, 'next.json'));
     const input: ResultsInput = { ...sourceInput(), sessionDirPath: sourceDir };
-    const childTask = (): string | null | undefined => buildResultsModel(input).children[0]?.task;
+    const childTask = (): string | null | undefined => buildResultsModel(input).otherChildren[0]?.task;
     expect(childTask()).toBeNull();
     const targetDir = path.join(root, TARGET);
     mkdirSync(targetDir);

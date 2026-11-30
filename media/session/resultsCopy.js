@@ -32,13 +32,23 @@
       },
       withDetail: (text, detail) => text + (detail ? ' (' + detail + ')' : ''),
       openFile: 'Open next.json',
+      /** The end of a runnable step's head, and of one whose workflow file opens instead. */
+      run: 'Run',
+      openWorkflow: 'Open workflow',
+      /** The heading of the sessions that already ran a step. */
+      ran: (count) => 'Already ran · ' + count,
+      /** The group of steps that no stage recommended, shown under the recommended ones. */
+      others: 'Other options',
+      /** The sessions started from this one that no suggestion claims. */
+      otherChildren: 'Other child sessions',
+      more: (count) => '+' + count + ' more',
     },
 
     /** Recommendations from the next plugin (plugins/next/recommendations.json); informational only. */
     recommendation: {
       recommended: 'Recommended',
-      /** A summary line of a recommended card: the stage and its reason. */
-      by: (stage, reason) => stage + ' — ' + reason,
+      /** The heading over each stage's reason, shown when several steps are recommended. */
+      why: 'Why',
       none: 'no recommendation',
       /** A note line for an entry no card shows. */
       note: (stage, workflow, reason) => stage + ': ' + workflow + ' — ' + reason,
@@ -62,13 +72,6 @@
         targetInvalid: 'target invalid',
         targetDuplicate: 'target duplicate',
       },
-      /** The newest child session that already ran the step. */
-      ran: (child) => 'Ran → ' + child,
-    },
-
-    children: {
-      title: 'Child sessions',
-      note: 'Sessions started from this one.',
     },
 
     fromSession: {

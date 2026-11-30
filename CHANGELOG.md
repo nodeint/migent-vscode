@@ -16,6 +16,11 @@
   pick, shows how many sessions and how much space it will delete, and asks once before deleting permanently.
   ([#101](https://github.com/nodeint/migent-vscode/pull/101))
   ([#101](https://github.com/nodeint/migent-vscode/pull/101))
+- The Session Overview Next steps are redesigned: each step is one card with its description, a Run action and the
+  sessions that already ran it, and the Child sessions section is gone. The recommended steps come first, the others
+  follow under Other options, and sessions no step claims are listed under Other child sessions. Why (each stage's
+  reason) shows only when two or more steps are recommended. A session is tied to a step by its workflow id.
+  ([#100](https://github.com/nodeint/migent-vscode/pull/100))
 
 ## 0.1.16
 

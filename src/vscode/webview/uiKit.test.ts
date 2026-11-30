@@ -641,7 +641,7 @@ describe('UI kit boundaries', () => {
   });
 
   it('no page stylesheet defines an mg-* selector; the two emptied sheets stay empty', () => {
-    for (const file of ['session/session.css', 'config/config.css', 'workfloweditor/workflowEditor.css', 'workfloweditor/workflowForm.css']) {
+    for (const file of ['session/session.css', 'session/overview.css', 'config/config.css', 'workfloweditor/workflowEditor.css', 'workfloweditor/workflowForm.css']) {
       const source = readFileSync(path.join(media, file), 'utf8').replaceAll(/\/\*[\s\S]*?\*\//g, '');
       expect(source, file).not.toMatch(/\.mg-[a-z]/);
     }
