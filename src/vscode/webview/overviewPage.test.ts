@@ -186,7 +186,7 @@ function pageModel(overrides: Record<string, unknown> = {}) {
       meta: HEADER.meta,
       outputs: { rows: [], directoryError: null },
       next: { state: 'ok', detail: null, suggestions: [], recommendations: NO_RECOMMENDATIONS },
-      children: [],
+      otherChildren: [],
       source: null,
       summary: summary(),
       progress: { kind: 'empty' },
@@ -917,14 +917,13 @@ describe('Overview page', () => {
     ...overrides,
   });
 
-  it('renders Status, Outputs, Next steps, Progress, Activity and Child sessions in that order, then the source Details with no section', () => {
+  it('renders Status, Outputs, Next steps, Progress and Activity in that order, then the source Details with no section', () => {
     const page = load();
     page.deliver(pageModel({
       summary: summary({ state: 'running', isRunning: true }),
       activity: { visible: true, lines: ['10:15:30 plan started'] },
       outputs: { rows: [outputRow('report.md')], directoryError: null },
       next: { state: 'ok', detail: null, suggestions: [suggestion()], recommendations: NO_RECOMMENDATIONS },
-      children: [{ sessionId: 'c1', title: 'Child', state: 'Running', task: 'Do the next task', stageId: null, createdAt: null }],
       source: SOURCE_MODEL,
     }));
 
@@ -934,7 +933,6 @@ describe('Overview page', () => {
       'Next steps',
       'Progress',
       'Latest activity',
-      'Child sessions',
     ]);
     const stack = page.doc.root.descendants().find((node) => node.children.includes(page.sections()[0] as FakeElement));
     expect(stack?.children.at(-1)).toBe(page.source());
@@ -1011,14 +1009,15 @@ describe('Overview page', () => {
     expect(banner?.textContent).toContain('Open next.json');
   });
 
-  it('draws each next step as a clickable card that runs it, naming the newest child that already ran it', () => {
+  it('draws each next step as a clickable card that runs it, with the sessions that already ran it under the card', () => {
     const links = (host: ReturnType<typeof load>) =>
-      (host.section('Next steps')?.descendants() ?? []).filter((node) => node.classList.contains('mg-item-link'));
+      (host.section('Next steps')?.descendants() ?? []).filter((node) => node.classList.contains('ov-step-head--link') || node.classList.contains('mg-item-link'));
     const page = load();
     page.deliver(pageModel({ next: { state: 'ok', detail: null, suggestions: [suggestion()], recommendations: NO_RECOMMENDATIONS } }));
     const [card] = links(page);
     expect(card?.textContent).toContain('next-wf');
     expect(card?.textContent).toContain('Go');
+    expect(card?.textContent).toContain('Run');
     card?.click();
     expect(page.posted.at(-1)).toMatchObject({ type: 'intent', intent: 'openNextStep', workflow: 'next-wf' });
 
@@ -1029,15 +1028,25 @@ describe('Overview page', () => {
         detail: null,
         suggestions: [suggestion({
           children: [
-            { sessionId: 'c2', title: 'Newest', state: 'Completed', createdAt: null },
-            { sessionId: 'c1', title: 'Older', state: 'Completed', createdAt: null },
+            { sessionId: 'c2', title: 'Newest', state: 'Completed', stageId: 'ack', createdAt: null },
+            { sessionId: 'c1', title: 'Older', state: 'Completed', stageId: null, createdAt: null },
           ],
         })],
         recommendations: NO_RECOMMENDATIONS,
       },
     }));
-    expect(links(ran)).toHaveLength(1);
-    expect(links(ran)[0]?.textContent).toContain('Ran → Newest');
+    const section = ran.section('Next steps');
+    const [step] = links(ran);
+    const [newest, older] = (section?.descendants() ?? []).filter((node) => node.classList.contains('ov-step-row'));
+    expect(step?.textContent).toContain('next-wf');
+    // The sessions are flat lines inside the step's card, never framed cards of their own.
+    expect((section?.descendants() ?? []).some((node) => node.classList.contains('mg-item'))).toBe(false);
+    expect(ran.section('Next steps')?.textContent).toContain('Already ran · 2');
+    expect(newest?.textContent).toContain('Newest');
+    expect(newest?.textContent).toContain('c2');
+    expect(older?.textContent).toContain('Older');
+    newest?.click();
+    expect(ran.posted.at(-1)).toMatchObject({ intent: 'openSession', sessionId: 'c2' });
   });
 
   it('shows a blocked step with its reason chip; only an invalid or duplicate target is clickable, opening its workflow', () => {
@@ -1053,7 +1062,7 @@ describe('Overview page', () => {
       page.deliver(pageModel({ next: { state: 'ok', detail: null, suggestions: [suggestion(overrides)], recommendations: NO_RECOMMENDATIONS } }));
       const next = page.section('Next steps');
       expect(next?.textContent, chip).toContain(chip);
-      const link = next?.descendants().find((node) => node.classList.contains('mg-item-link'));
+      const link = next?.descendants().find((node) => node.classList.contains('ov-step-head--link'));
       expect(Boolean(link), chip).toBe(clickable);
       link?.click();
       if (clickable) expect(page.posted.at(-1)).toMatchObject({ intent: 'openTargetWorkflow', workflow: 'next-wf' });
@@ -1072,7 +1081,7 @@ describe('Overview page', () => {
       next: { state, detail: null, suggestions, recommendations: recommendations(overrides) },
     });
 
-    it('marks the recommended card with a chip and a stage and reason line, and keeps the card action', () => {
+    it('marks the one recommended card with a chip, hides the reasons since nothing is left to choose, and keeps the card action', () => {
       const page = load();
       page.deliver(
         pageModel(
@@ -1081,9 +1090,10 @@ describe('Overview page', () => {
       );
       const next = page.section('Next steps');
       expect(next?.textContent).toContain('Recommended');
-      expect(next?.textContent).toContain('design — Ready to plan');
+      expect(next?.textContent).not.toContain('Ready to plan');
+      expect(next?.textContent).not.toContain('Why');
       expect(next?.textContent?.split('Recommended').length).toBe(2);
-      const cards = (next?.descendants() ?? []).filter((node) => node.classList.contains('mg-item-link'));
+      const cards = (next?.descendants() ?? []).filter((node) => node.classList.contains('ov-step-head--link'));
       expect(cards).toHaveLength(2);
       cards[0]?.click();
       expect(page.posted.at(-1)).toMatchObject({ intent: 'openNextStep', workflow: 'next-wf' });
@@ -1132,7 +1142,7 @@ describe('Overview page', () => {
       const lines = (page.section('Next steps')?.descendants() ?? []).filter((node) => node.classList.contains('mg-alert'));
       expect(lines.map((node) => node.textContent)).toEqual(['Recommendations are invalid (bad json)']);
       expect(lines[0]?.classList.contains('mg-warn')).toBe(true);
-      expect((page.section('Next steps')?.descendants() ?? []).filter((node) => node.classList.contains('mg-item-link'))).toHaveLength(1);
+      expect((page.section('Next steps')?.descendants() ?? []).filter((node) => node.classList.contains('ov-step-head--link'))).toHaveLength(1);
     });
   });
 
@@ -1169,15 +1179,15 @@ describe('Overview page', () => {
     expect(withAction.section('Status')?.textContent).toBe('StatusContinue');
   });
 
-  it('clamps a long child task, shows its facts, and sends openSession from the whole row with no other control', () => {
+  it('lists a child no step claims under Next steps, clamps its task, shows its facts, and sends openSession from the whole row', () => {
     const page = load();
     const task =
       'A child task that is much longer than two lines so the item head cannot show all of it without a clamp.';
     page.deliver(pageModel({
-      children: [{ sessionId: 'c1', title: 'Child', state: 'Running', task, stageId: 'draft', createdAt: '2026-11-01T10:00:00.000Z' }],
+      otherChildren: [{ sessionId: 'c1', title: 'Child', state: 'Running', task, workflowId: null, stageId: 'draft', createdAt: '2026-11-01T10:00:00.000Z' }],
     }));
 
-    const children = page.section('Child sessions');
+    const children = page.section('Next steps');
     const title = children?.querySelector('.mg-item-title');
     expect(title?.className).toContain('mg-item-title--clamp-2');
     expect(title?.textContent).toBe(task);
@@ -1188,8 +1198,49 @@ describe('Overview page', () => {
     expect(link?.textContent).toContain('Running');
     expect((link?.children.at(-1) as FakeElement).className).toBe('mg-item-afford');
     expect(children?.descendants().filter((node) => node.tagName === 'BUTTON')).toHaveLength(1);
+    expect(children?.textContent).toContain('Other child sessions');
     link?.click();
     expect(page.posted.at(-1)).toMatchObject({ intent: 'openSession', sessionId: 'c1' });
+  });
+
+  it('shows the recommended steps first, the rest under Other options, and no Child sessions section', () => {
+    const page = load();
+    page.deliver(pageModel({
+      next: {
+        state: 'ok',
+        detail: null,
+        suggestions: [
+          suggestion({ workflow: 'product' }),
+          suggestion({ workflow: 'design', recommendedBy: [{ stageId: 'triage', reason: 'Needs a structural decision.' }] }),
+        ],
+        recommendations: NO_RECOMMENDATIONS,
+      },
+    }));
+    const section = page.section('Next steps');
+    const names = (section?.descendants() ?? []).filter((node) => node.classList.contains('ov-step-title')).map((node) => node.textContent);
+    expect(names).toEqual(['design', 'product']);
+    expect(section?.textContent).toContain('Other options');
+    expect(page.section('Child sessions')).toBeUndefined();
+  });
+
+  it('shows Why with each stage and its reason only when two or more steps are recommended', () => {
+    const page = load();
+    page.deliver(pageModel({
+      next: {
+        state: 'ok',
+        detail: null,
+        suggestions: [
+          suggestion({ workflow: 'pr', recommendedBy: [{ stageId: 'implement', reason: 'Done and approved.' }, { stageId: 'review_work', reason: 'Scope approved.' }] }),
+          suggestion({ workflow: 'design', recommendedBy: [{ stageId: 'triage', reason: 'Needs a structural decision.' }] }),
+        ],
+        recommendations: NO_RECOMMENDATIONS,
+      },
+    }));
+    const section = page.section('Next steps');
+    const tags = (section?.descendants() ?? []).filter((node) => node.classList.contains('ov-step-tag')).map((node) => node.textContent);
+    expect(tags).toEqual(['implement', 'review_work', 'triage']);
+    expect(section?.textContent).toContain('Done and approved.');
+    expect(section?.textContent?.split('Why').length).toBe(3);
   });
 
   it('shows the source session as one open Details grid with no section: upstream and each file as links, no hash, source path or output', () => {

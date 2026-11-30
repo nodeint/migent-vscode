@@ -89,6 +89,7 @@ export interface ResultsSuggestionChild {
   sessionId: string;
   title: string;
   state: string;
+  stageId: string | null;
   createdAt: string | null;
 }
 
@@ -150,7 +151,8 @@ export interface ResultsModel {
   outputs: { rows: ResultsOutput[]; directoryError: string | null };
   next: ResultsNext;
   source: ResultsSource | null;
-  children: ResultsChild[];
+  /** Sessions started from this one that no suggestion in `next` claims, in the order the Sessions view lists them. */
+  otherChildren: ResultsChild[];
 }
 
 export interface ResultsInput {
@@ -211,6 +213,7 @@ function suggestionChild(child: SessionSnapshot): ResultsSuggestionChild {
     sessionId: child.sessionId,
     title: sessionTitle(child),
     state: titleCase(child.displayState.state),
+    stageId: stageOf(child),
     createdAt: childCreatedAt(child),
   };
 }
@@ -387,8 +390,19 @@ function unavailable(sessionId: string): ResultsModel {
     outputs: { rows: [], directoryError: null },
     next: { state: 'missing', detail: null, suggestions: [], recommendations: NO_RECOMMENDATIONS },
     source: null,
-    children: [],
+    otherChildren: [],
   };
+}
+
+/** The children of `snapshot` that no suggestion claims, so none is lost when the step that started it is not shown. */
+function otherChildren(input: ResultsInput, snapshot: SessionSnapshot, next: ResultsNext): ResultsChild[] {
+  const claimed = new Set<string>();
+  for (const suggestion of next.suggestions) {
+    for (const child of suggestion.children) claimed.add(child.sessionId);
+  }
+  return childrenOf(input.snapshots, snapshot.sessionId)
+    .filter((child) => !claimed.has(child.sessionId))
+    .map((child) => childRow(child, input));
 }
 
 /** Build the page data for one session. Reads the detail files on demand; nothing is cached. */
@@ -397,6 +411,7 @@ export function buildResultsModel(input: ResultsInput): ResultsModel {
   if (snapshot === undefined) return unavailable(input.sessionId);
   const listing = listOutputs(input.sessionDirPath, publishedOutputs(snapshot.status));
   const executions = input.executions ?? [];
+  const next = nextModel(input, snapshot.displayState.state);
   return {
     availability: 'ok',
     sessionId: snapshot.sessionId,
@@ -408,9 +423,9 @@ export function buildResultsModel(input: ResultsInput): ResultsModel {
       rows: listing.rows.map((row) => outputRow(row, executions)),
       directoryError: listing.directoryError,
     },
-    next: nextModel(input, snapshot.displayState.state),
+    next,
     source: sourceModel(input, snapshot),
-    children: childrenOf(input.snapshots, snapshot.sessionId).map((child) => childRow(child, input)),
+    otherChildren: otherChildren(input, snapshot, next),
   };
 }
 

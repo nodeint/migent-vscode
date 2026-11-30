@@ -11,6 +11,9 @@
   const utils = window.MigentUtils;
   const text = window.MigentSessionResultsCopy;
 
+  /** A step shows at most this many sessions that ran it; the rest are counted. */
+  const MAX_CHILDREN = 3;
+
   let page = null;
 
   const action = (label, intent, kind) => page.action(label, intent, kind);
@@ -65,35 +68,112 @@
     return ui.section(text.outputs.title, { note: text.outputs.note, count: countOf(rows.length), children });
   }
 
+  /** The plain text of a list of meta parts, for an accessible name. */
+  const metaText = (parts) => parts.map((part) => (typeof part === 'string' ? part : part.textContent)).filter(Boolean).join(' · ');
+
   /**
-   * One suggestion as a simple card. A launchable step is a link card that runs it; an invalid or duplicate target
-   * opens its workflow file; any other blocked step is a static card with its reason chip.
+   * One framed block for a step the reader can run, with everything about it inside. The head is one button (static
+   * without `onClick`): the icon column, the title, the alert chips and the `action` text at the end, then the
+   * description on its own line. `reasons` (`{ tag, text }`) and `rows` (nodes) follow, each under a rule and a heading.
    */
-  function suggestionCard(suggestion) {
+  function stepCard(settings) {
+    const link = typeof settings.onClick === 'function';
+    const node = el('div', null, 'ov-step' + (settings.tone ? ' ov-step--' + settings.tone : ''));
+    const top = el('span', null, 'ov-step-top');
+    // The icon column is always there, empty for a step that cannot run, so every line below shares the title's edge.
+    const lead = el('span', null, 'ov-step-lead');
+    if (settings.leading) lead.append(ui.icon(settings.leading));
+    top.append(lead, el('span', settings.title, 'ov-step-title'));
+    if (settings.alerts.length > 0) {
+      const chips = el('span', null, 'ov-step-alerts');
+      chips.append(...settings.alerts);
+      top.append(chips);
+    }
+    if (link && settings.action) top.append(el('span', settings.action, 'ov-step-action'));
+    const head = el(link ? 'button' : 'div', null, 'ov-step-head' + (link ? ' ov-step-head--link' : ''));
+    if (link) {
+      head.type = 'button';
+      head.setAttribute('aria-label', [settings.title, settings.description].filter(Boolean).join(' — '));
+      head.addEventListener('click', settings.onClick);
+    }
+    head.append(top);
+    if (settings.description) head.append(el('span', settings.description, 'ov-step-desc'));
+    node.append(head);
+    if (settings.reasons.length > 0) {
+      const part = el('div', null, 'ov-step-part');
+      part.append(el('div', settings.reasonsTitle, 'ov-step-part-title'));
+      for (const reason of settings.reasons) {
+        const line = el('div', null, 'ov-step-reason');
+        line.append(el('span', reason.tag, 'ov-step-tag'), el('span', reason.text));
+        part.append(line);
+      }
+      node.append(part);
+    }
+    if (settings.rows.length > 0) {
+      const part = el('div', null, 'ov-step-part');
+      part.append(el('div', settings.rowsTitle, 'ov-step-part-title'), ...settings.rows);
+      node.append(part);
+    }
+    return node;
+  }
+
+  /** One flat line under a step card: the state icon, the title, quiet facts and a chevron; the whole line opens it. */
+  function stepRow(settings) {
+    const row = el('button', null, 'ov-step-row');
+    row.type = 'button';
+    row.addEventListener('click', settings.onClick);
+    row.append(ui.statusIndicator({ ...settings.status, compact: true }), el('span', settings.title, 'ov-step-row-title'));
+    const meta = el('span', null, 'ov-step-row-meta');
+    settings.meta.forEach((part, index) => {
+      if (index > 0) meta.append(' · ');
+      meta.append(part);
+    });
+    const afford = el('span', null, 'ov-step-row-afford');
+    afford.append(ui.icon('chevron-right'));
+    row.append(meta, afford);
+    row.setAttribute('aria-label', [settings.title, metaText(settings.meta)].filter(Boolean).join(' — '));
+    return row;
+  }
+
+  /**
+   * One suggestion as a step card. A launchable step runs on click; an invalid or duplicate target opens its workflow
+   * file; any other blocked step is static with its reason chip. The sessions that already ran it sit inside the card.
+   * `showWhy` adds the stages' reasons, which only help when the reader must choose between recommended steps.
+   */
+  function suggestionCard(suggestion, showWhy) {
     const launch = suggestion.launch;
-    const ready = launch.state === 'ready';
-    const summary = [suggestion.task || ''];
-    for (const by of suggestion.recommendedBy) summary.push(text.recommendation.by(by.stageId, by.reason));
-    if (suggestion.children.length > 0) summary.push(text.suggestion.ran(suggestion.children[0].title));
-    const chips = suggestion.recommendedBy.length > 0 ? [ui.chip(text.recommendation.recommended, { tone: 'ok' })] : [];
-    const card = { title: suggestion.workflow, summary };
-    if (ready) {
-      return ui.itemCard({
-        ...card,
-        alerts: chips,
+    const recommended = suggestion.recommendedBy.length > 0;
+    const alerts = recommended ? [ui.chip(text.recommendation.recommended, { tone: 'ok' })] : [];
+    const options = {
+      title: suggestion.workflow,
+      description: suggestion.task || '',
+      alerts,
+      tone: recommended ? 'ok' : undefined,
+      rowsTitle: text.next.ran(suggestion.children.length),
+      rows: childRows(suggestion.children),
+      reasons: [],
+    };
+    if (showWhy && recommended) {
+      options.reasonsTitle = text.recommendation.why;
+      options.reasons = suggestion.recommendedBy.map((by) => ({ tag: by.stageId, text: by.reason }));
+    }
+    if (launch.state === 'ready') {
+      return stepCard({
+        ...options,
         leading: 'play',
+        action: text.next.run,
         onClick: () => page.send({ intent: 'openNextStep', workflow: suggestion.workflow }),
       });
     }
-    const alerts = [...chips, ui.chip(text.suggestion.block[launch.reason], { tone: 'warn' })];
+    options.alerts = [...alerts, ui.chip(text.suggestion.block[launch.reason], { tone: 'warn' })];
     if (suggestion.target === 'invalid' || suggestion.target === 'duplicate') {
-      return ui.itemCard({
-        ...card,
-        alerts,
+      return stepCard({
+        ...options,
+        action: text.next.openWorkflow,
         onClick: () => page.send({ intent: 'openTargetWorkflow', workflow: suggestion.workflow }),
       });
     }
-    return ui.itemCard({ ...card, alerts });
+    return stepCard(options);
   }
 
   /** One note line for a recommendation entry no card shows; a flagged entry adds its warning in the warn tone. */
@@ -114,6 +194,31 @@
     return recommendations.notes.map(recommendationNote);
   }
 
+  /** The sessions that already ran a step, newest first, cut after `MAX_CHILDREN` with a count of the rest. */
+  function childRows(children) {
+    const rows = children.slice(0, MAX_CHILDREN).map(childLine);
+    if (children.length > MAX_CHILDREN) rows.push(el('p', text.next.more(children.length - MAX_CHILDREN), 'mg-muted'));
+    return rows;
+  }
+
+  /**
+   * The steps in order: recommended first, then the others with blocked ones last, each group in file order. Reasons
+   * show only when two or more steps are recommended, because that is when the reader must choose between them.
+   */
+  function suggestionNodes(suggestions) {
+    const recommended = suggestions.filter((item) => item.recommendedBy.length > 0);
+    const others = suggestions.filter((item) => item.recommendedBy.length === 0);
+    const rank = (item) => (item.launch.state === 'ready' ? 0 : 1);
+    others.sort((a, b) => rank(a) - rank(b));
+    const showWhy = recommended.length >= 2;
+    const nodes = recommended.map((item) => suggestionCard(item, showWhy));
+    const rest = others.map((item) => suggestionCard(item, false));
+    if (rest.length === 0) return nodes;
+    if (recommended.length === 0) return rest;
+    nodes.push(ui.group(text.next.others, { children: [ui.stack(rest, { gap: 'card' })] }));
+    return nodes;
+  }
+
   /**
    * Next steps show with suggestions, an unusable next.json or any recommendation content; otherwise there is
    * nothing to say. Recommendations are informational: they mark cards and add notes, never a card action.
@@ -122,11 +227,12 @@
     const next = model.next;
     const recommendations = recommendationNodes(next.recommendations);
     const hasCards = next.state === 'ok' && next.suggestions.length > 0;
+    const others = model.otherChildren;
     const unusable = next.state !== 'ok' && next.state !== 'missing';
-    if (!hasCards && !unusable && recommendations.length === 0) return null;
+    if (!hasCards && !unusable && recommendations.length === 0 && others.length === 0) return null;
     const children = [];
     if (hasCards) {
-      children.push(ui.stack(next.suggestions.map(suggestionCard), { gap: 'card' }));
+      children.push(ui.stack(suggestionNodes(next.suggestions), { gap: 'card' }));
     } else if (unusable) {
       const lines = [text.next.state[next.state]];
       if (next.detail !== null) lines.push({ text: next.detail, className: 'mg-muted mg-mono' });
@@ -139,6 +245,9 @@
       );
     }
     if (recommendations.length > 0) children.push(ui.stack(recommendations, { gap: 'card' }));
+    if (others.length > 0) {
+      children.push(ui.group(text.next.otherChildren, { children: [ui.stack(others.map(childRow), { gap: 'card' })] }));
+    }
     const count = next.state === 'ok' ? countOf(next.suggestions.length) : undefined;
     return ui.section(text.next.title, { note: text.next.note, count, children });
   }
@@ -149,26 +258,32 @@
     return { ...(header.sessionStates[key] || header.sessionStates.unknown), text: state };
   }
 
-  function childCard(child) {
-    const task = child.task || child.title;
+  /** The quiet facts of a child: its id, its stage and when it started. */
+  function childMeta(child) {
     const meta = [ui.refValue(child.sessionId, { kind: 'id' })];
     if (child.stageId) meta.push(child.stageId);
     const time = timeNode(child.createdAt);
     if (time !== null) meta.push(time);
-    return ui.itemCard({
-      title: task,
-      titleLines: 2,
-      meta,
+    return meta;
+  }
+
+  /** A session under its step's card: one flat line with its state, task and facts. */
+  function childLine(child) {
+    return stepRow({
+      title: child.task || child.title,
       status: childStatus(child.state),
+      meta: childMeta(child),
       onClick: () => page.send({ intent: 'openSession', sessionId: child.sessionId }),
     });
   }
 
-  function renderChildren(children) {
-    return ui.section(text.children.title, {
-      note: text.children.note,
-      count: countOf(children.length),
-      children: [ui.stack(children.map(childCard), { gap: 'card' })],
+  function childRow(child) {
+    return ui.itemCard({
+      title: child.task || child.title,
+      titleLines: 2,
+      meta: childMeta(child),
+      status: childStatus(child.state),
+      onClick: () => page.send({ intent: 'openSession', sessionId: child.sessionId }),
     });
   }
 
@@ -227,7 +342,6 @@
     return {
       outputs: renderOutputs(model),
       next: renderNext(model),
-      children: model.children.length > 0 ? renderChildren(model.children) : null,
       fromSession: model.source ? renderFromSession(model.source) : null,
     };
   }

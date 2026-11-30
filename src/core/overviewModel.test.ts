@@ -180,7 +180,7 @@ function suggestion(workflow: string, launch: ResultsSuggestion['launch'], ran =
     declared: true,
     target: 'available',
     launch,
-    children: ran ? [{ sessionId: 'c', title: 't', state: 'Completed', createdAt: null }] : [],
+    children: ran ? [{ sessionId: 'c', title: 't', state: 'Completed', stageId: null, createdAt: null }] : [],
     artifacts: [],
     recommendedBy: [],
   };

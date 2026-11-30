@@ -134,9 +134,10 @@ const scenarios: Scenario[] = [
       assert.equal(model.next.suggestions.length, 1);
       assert.equal(model.next.suggestions[0]?.target, 'available');
       assert.deepEqual(
-        model.children.map((child) => child.sessionId),
+        model.next.suggestions[0]?.children.map((child) => child.sessionId),
         [TARGET],
       );
+      assert.deepEqual(model.otherChildren, []);
 
       await vscode.commands.executeCommand(command.command, ...(command.arguments ?? []));
       assert.equal(env.api.session.count, 1, 'reopening reuses the panel');
