@@ -70,6 +70,12 @@ function resultsInputOf(entry: PageEntry, registry: ProjectRegistry): ResultsInp
   };
 }
 
+/** Reads the caller already holds: the cached summary digest and the recorded questions. */
+interface OverviewPageExtras {
+  digest?: OverviewDigest | null;
+  records?: readonly QuestionEntry[];
+}
+
 /**
  * The Overview data: the results input plus the executions, stage plan and recent
  * events. Events are read only while the session is Running; the tab still posts
@@ -78,7 +84,7 @@ function resultsInputOf(entry: PageEntry, registry: ProjectRegistry): ResultsInp
 export function buildOverviewPage(
   entry: PageEntry,
   registry: ProjectRegistry,
-  digest: OverviewDigest | null = null,
+  { digest = null, records = questionRecords(entry, registry) }: OverviewPageExtras = {},
 ): SessionPageModel {
   const context = registry.project(entry.project);
   const snapshot = context?.store.snapshot(entry.sessionId);
@@ -93,6 +99,7 @@ export function buildOverviewPage(
     input.executions = listExecutions(input.sessionDirPath);
     input.plan = readSessionStagePlan(context.root, entry.sessionId);
     input.inputs = readInputIndex(input.sessionDirPath);
+    input.questions = records;
     const metrics = readMetrics(input.sessionDirPath);
     if (metrics.kind === 'ok') {
       input.metrics = metrics.metrics.executions.map(executionView);
