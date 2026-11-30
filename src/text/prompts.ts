@@ -44,6 +44,15 @@ export const PROMPTS = {
   'prompts.workflowDuplicated': ({ workflow }: { workflow: string }) => `Workflow ${workflow} is defined more than once`,
   'prompts.sessionNotShown': ({ id }: { id: string }) => `Session ${id} is not shown. Use Show more in the Sessions view.`,
 
+  // Clear sessions
+  'prompts.clearOlderThan': () => 'Delete sessions last updated more than…',
+  'prompts.clearWhichStatuses': () => 'Delete sessions with these statuses',
+  'prompts.clearCustomAge': () => 'Custom…',
+  'prompts.clearEnterAge': () => 'Age, for example 45d (m, h, d or w)',
+  'prompts.clearInvalidAge': () => 'Enter a positive whole number and m, h, d, or w, for example 30d.',
+  'prompts.clearUnexpectedOutput': () => 'The CLI printed an unexpected result.',
+  'prompts.clearAgeLabel': ({ value }: { value: string }) => `${value} ago`,
+
   // Control commands
   'prompts.noValidWorkflow': () => 'This project has no valid workflow to run.',
   'prompts.runWhichPrepared': () => 'Run which prepared session?',

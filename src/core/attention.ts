@@ -39,9 +39,9 @@ export function isCounted(snapshot: SessionSnapshot): boolean {
 }
 
 /**
- * Never hidden by the session limit: work that is running or needs a person, and
+ * Never hidden by the session window: work that is running or needs a person, and
  * prepared sessions that have not been started yet. Applies
- * to Unknown too when it carries pending questions, so a limit cannot bury them.
+ * to Unknown too when it carries pending questions, so the window cannot bury them.
  */
 export function isRetentionExempt(snapshot: SessionSnapshot): boolean {
   const { state } = snapshot.displayState;

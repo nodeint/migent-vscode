@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The Sessions view shows the sessions created in the last 30 days. Show more widens the window to 90, 180 and 365
+  days, then 2 and 3 years, then everything, instead of loading a fixed number of sessions and dropping the group.
+  The `migent.sessions.limit` setting is removed. Running sessions, sessions needing attention and prepared sessions
+  are always shown.
+- The Sessions view opens only Running, Needs attention and Today after a reload; Prepared and the older periods start
+  collapsed.
+- A session loaded by Show more no longer raises a completed notification for each older session.
+- A Clear Old Sessions button on the Sessions view title runs `migent session delete` for an age and statuses you
+  pick, shows how many sessions and how much space it will delete, and asks once before deleting permanently.
+
 ## 0.1.16
 
 - The Session header now shows the status and workflow id, the session title, and labeled facts (Stage, Elapsed,

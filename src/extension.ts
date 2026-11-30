@@ -201,7 +201,7 @@ export function activate(context: vscode.ExtensionContext): MigentApi {
       statusBar.update();
     }),
     vscode.commands.registerCommand('migent.refresh', () => registry.refresh()),
-    ...registerSessionCommands(host, control.gate),
+    ...registerSessionCommands(host, control.gate, capability),
     ...registerSessionPageCommands(host, session, nextStep),
     ...registerTimelineCommands(host, logs),
     ...registerCapabilityCommands(capability),

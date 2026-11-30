@@ -64,6 +64,11 @@ function icon(id: string, color?: string): vscode.ThemeIcon {
   return new vscode.ThemeIcon(id, color === undefined ? undefined : new vscode.ThemeColor(color));
 }
 
+const EXPANDED = vscode.TreeItemCollapsibleState.Expanded;
+const COLLAPSED = vscode.TreeItemCollapsibleState.Collapsed;
+/** Groups that start open: what is running or needs a person. The rest, and every period but Today, start collapsed. */
+const OPEN_GROUPS: ReadonlySet<SessionGroup> = new Set<SessionGroup>(['running', 'attention']);
+
 /**
  * Sessions view. Rows are identity-only nodes; every `TreeItem` is built from the live store,
  * and detail data is read by core readers when a node is expanded. Refreshes are narrow and
@@ -377,7 +382,8 @@ export class SessionsTreeProvider implements vscode.TreeDataProvider<TreeNode>, 
         return this.#groupItem(node.group, node.project, context);
       case 'recentPeriod': {
         const label = text(RECENT_PERIOD_TEXT[node.period]);
-        const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Expanded);
+        const state = node.period === 'today' ? EXPANDED : COLLAPSED;
+        const item = new vscode.TreeItem(label, state);
         item.contextValue = 'recentPeriod';
         return item;
       }
@@ -393,7 +399,8 @@ export class SessionsTreeProvider implements vscode.TreeDataProvider<TreeNode>, 
   }
 
   #groupItem(group: SessionGroup, project: string, context: ProjectContext | undefined): vscode.TreeItem {
-    const item = new vscode.TreeItem(text(GROUP_TEXT[group]), vscode.TreeItemCollapsibleState.Expanded);
+    const state = OPEN_GROUPS.has(group) ? EXPANDED : COLLAPSED;
+    const item = new vscode.TreeItem(text(GROUP_TEXT[group]), state);
     item.description = String(context?.store.all().filter((snapshot) => groupOf(snapshot) === group).length ?? 0);
     item.contextValue = `group.${group}`;
     item.tooltip = text('views.groupTooltip', { group: text(GROUP_TEXT[group]), project });

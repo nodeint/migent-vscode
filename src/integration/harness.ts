@@ -91,8 +91,18 @@ export async function createProject(env: Env): Promise<ProjectContext> {
 /** A schema 2 manifest with the contract's required fields; `extra` may set its own `workflow_id`. */
 export const manifest = (id: string, extra = ''): string => {
   const workflow = /^workflow_id:/mu.test(extra) ? '' : 'workflow_id: plan\n';
-  return `session_id: ${id}\nschema_version: 2\ncreated_at: 2026-11-01T10:00:00.000+00:00\n${workflow}${extra}`;
+  return `session_id: ${id}\nschema_version: 2\ncreated_at: ${RECENT_CREATED_AT}\n${workflow}${extra}`;
 };
+
+const MS_PER_DAY = 86_400_000;
+const DATE_LENGTH = 'YYYY-MM-DD'.length;
+
+/** A creation time `days` ago at 10:00 UTC; 0 stays inside the Sessions view's 30-day window. */
+export const createdDaysAgo = (days: number): string =>
+  `${new Date(Date.now() - days * MS_PER_DAY).toISOString().slice(0, DATE_LENGTH)}T10:00:00.000+00:00`;
+
+/** Creation time of fixture sessions: today, so they stay inside the window. */
+export const RECENT_CREATED_AT = createdDaysAgo(0);
 
 export const status = (value: string, extra: Record<string, unknown> = {}): string =>
   JSON.stringify({ session_id: 's', status: value, updated_at: new Date().toISOString(), ...extra });
@@ -341,7 +351,7 @@ export function executionRecord(
     execution_order: order,
     stage_id: stageId,
     stage_attempt: attempt,
-    created_at: '2026-11-01T10:00:00.000+00:00',
+    created_at: RECENT_CREATED_AT,
     ...fields,
   });
 }

@@ -183,6 +183,22 @@ export const NOTICES = {
   'deleteSession.busy': toast('error', () => 'Cannot delete a session while an operation is in progress.'),
   'deleteSession.running': toast('error', () => 'Cannot delete a running session. Stop it first.'),
   'deleteSession.failed': toast('error', ({ detail }: Detail) => `Could not delete session: ${detail}`),
+  'clearSessions.confirm': confirm(
+    ({ count, size }: { count: number; size: string }) => `Delete ${count} ${count === 1 ? 'session' : 'sessions'} (${size})?`,
+    'delete',
+    () => 'The sessions and their contents are deleted permanently and cannot be recovered.',
+  ),
+  'clearSessions.none': toast('info', () => 'No sessions match, so nothing was deleted.'),
+  'clearSessions.busy': toast('error', () => 'Cannot clear sessions while an operation is in progress.'),
+  'clearSessions.unavailable': toast('error', () => 'The Migent CLI is not available, so sessions cannot be cleared.'),
+  'clearSessions.done': toast('info', ({ count }: { count: number }) => `Deleted ${count} ${count === 1 ? 'session' : 'sessions'}.`),
+  'clearSessions.partial': toast(
+    'warning',
+    ({ deleted, problems }: { deleted: number; problems: number }) =>
+      `Deleted ${deleted}; ${problems} could not be deleted.`,
+  ),
+  'clearSessions.failed': toast('error', ({ detail }: Detail) => `Could not clear sessions: ${detail}`),
+  'clearSessions.running': progress('notification', () => 'Clearing sessions'),
 
   // Workflows and configuration
   'workflow.duplicateFailed': toast('error', ({ message }: Message) => `Workflow not duplicated. ${message}`),

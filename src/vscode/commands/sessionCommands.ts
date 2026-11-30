@@ -8,13 +8,15 @@ import { listOutputs, publishedOutputs } from '../../core/outputs';
 import { EXECUTIONS_DIRNAME, FAILURE_REPORT_FILENAME, QUESTIONS_FILENAME, sessionDir, TASK_FILENAME } from '../../core/paths';
 import { questionsFileToOpen } from '../../core/questions';
 import { sessionLabel } from '../../core/sessionPresentation';
-import { DEFAULT_SESSION_LIMIT } from '../../core/store';
+import { nextSessionWindow } from '../../core/store';
 import { text } from '../../text';
+import type { CapabilityService } from '../capability';
 import { openFile, openReadOnly } from '../openFile';
 import { type PickedSession,pickSession } from '../pick';
 import type { ProjectRegistry } from '../projects';
 import type { ActiveTarget } from '../session/panels';
 import { isTreeNode } from '../views/nodes';
+import { clearSessions } from './clearSessions';
 import { deleteSession } from './deleteSession';
 
 const INFO_MESSAGE_MS = 5000;
@@ -157,19 +159,22 @@ function showMore(registry: ProjectRegistry, arg: unknown): void {
   const project = typeof arg === 'object' && arg !== null && 'project' in arg ? String(arg.project) : undefined;
   const context = project === undefined ? undefined : registry.project(project);
   if (context === undefined) return;
-  const step = vscode.workspace
-    .getConfiguration('migent', context.folder.uri)
-    .get<number>('sessions.limit', DEFAULT_SESSION_LIMIT);
-  context.store.setLimit(context.store.limit + step);
+  const next = nextSessionWindow(context.store.windowDays);
+  if (next !== undefined) context.store.setWindow(next);
 }
 
 /** Read-only session commands: open files, copy the id, reveal the folder, show more. */
-export function registerSessionCommands(host: CommandHost, gate: OperationGate): vscode.Disposable[] {
+export function registerSessionCommands(
+  host: CommandHost,
+  gate: OperationGate,
+  capability: CapabilityService,
+): vscode.Disposable[] {
   const { registry } = host;
   const register = (id: string, run: (arg: unknown) => Promise<void> | void): vscode.Disposable =>
     vscode.commands.registerCommand(id, run);
   return [
     register('migent.session.delete', (arg) => deleteSession({ registry, gate }, arg)),
+    register('migent.sessions.clear', (arg) => clearSessions({ registry, capability, gate }, arg)),
     register('migent.session.openTask', (arg) => openSessionFile(host, arg, TASK_FILENAME)),
     register('migent.session.openPrompt', (arg) => openExecutionFile(host, arg, 'prompt.md')),
     register('migent.session.openResponse', (arg) => openExecutionFile(host, arg, 'response.md')),
