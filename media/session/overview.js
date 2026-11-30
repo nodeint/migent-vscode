@@ -136,7 +136,7 @@
     page = host;
     const progress = window.MigentSessionOverviewProgress;
     const results = window.MigentSessionResults.sections(model, page);
-    // The one section order: Status, Summary, Outputs, Next steps, Progress, Latest activity, Child sessions, then the Details grid of the source session (no section).
+    // The one section order: Status, Summary, Outputs, Next steps, Progress, Latest activity, then the Details grid of the source session (no section).
     const parts = [
       renderStatus(model),
       renderDigest(model),
@@ -144,7 +144,6 @@
       results.next,
       progress.renderProgress(model),
       progress.renderActivity(model),
-      results.children,
       results.fromSession,
     ].filter((part) => part !== null);
     root.replaceChildren(ui.stack(parts));

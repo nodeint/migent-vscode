@@ -4,7 +4,7 @@ import { type PageDescriptor } from '../webview/page';
 /** The Session page's styles and scripts, in load order. */
 export const SESSION_PAGE: PageDescriptor = {
   folder: 'session',
-  styles: ['session.css'],
+  styles: ['session.css', 'overview.css'],
   scripts: [
     'sessionCopy.js',
     'overviewCopy.js',
