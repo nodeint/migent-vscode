@@ -6,11 +6,16 @@
   days, then 2 and 3 years, then everything, instead of loading a fixed number of sessions and dropping the group.
   The `migent.sessions.limit` setting is removed. Running sessions, sessions needing attention and prepared sessions
   are always shown.
+  ([#101](https://github.com/nodeint/migent-vscode/pull/101))
 - The Sessions view opens only Running, Needs attention and Today after a reload; Prepared and the older periods start
   collapsed.
+  ([#101](https://github.com/nodeint/migent-vscode/pull/101))
 - A session loaded by Show more no longer raises a completed notification for each older session.
+  ([#101](https://github.com/nodeint/migent-vscode/pull/101))
 - A Clear Old Sessions button on the Sessions view title runs `migent session delete` for an age and statuses you
   pick, shows how many sessions and how much space it will delete, and asks once before deleting permanently.
+  ([#101](https://github.com/nodeint/migent-vscode/pull/101))
+  ([#101](https://github.com/nodeint/migent-vscode/pull/101))
 
 ## 0.1.16
 
