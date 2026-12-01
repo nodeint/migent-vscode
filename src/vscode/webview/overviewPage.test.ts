@@ -22,6 +22,12 @@ class FakeElement {
   public hidden = false;
   public value = '';
   public offsetHeight = 0;
+  public readonly style: { values: Record<string, string>; setProperty: (name: string, value: string) => void } = {
+    values: {},
+    setProperty(name: string, value: string): void {
+      this.values[name] = value;
+    },
+  };
   public readonly classList = {
     toggle: (name: string, force?: boolean): void => {
       const names = new Set(this.className.split(' ').filter(Boolean));
@@ -416,402 +422,314 @@ describe('Overview page', () => {
     state: 'completed',
     attempts: 1,
     decision: null,
-    history: [{ order: 1, attempt: 1, state: 'completed', decision: null, completedAt: null }],
+    history: [{ order: 1, attempt: 1, state: 'completed', decision: null, completedAt: null, ...attemptFacts() }],
     completedAt: null,
     isCurrent: false,
     ...overrides,
   });
 
   const attemptFacts = (overrides: Record<string, unknown> = {}) => ({
+    role: null,
     model: null,
     effort: null,
-    error: null,
-    blocker: null,
+    summary: null,
     createdAt: null,
     wallSeconds: null,
-    usage: null,
-    resumes: null,
+    costUsd: null,
     reason: null,
+    retryOf: null,
     asked: false,
+    answerCount: null,
+    reply: null,
     ...overrides,
+  });
+  const attempt = (order: number, overrides: Record<string, unknown> = {}) => ({
+    executionId: `000${order}-plan--attempt-0${order}`,
+    order, attempt: order, state: 'completed', decision: null, completedAt: null, ...attemptFacts(), ...overrides,
+  });
+  const totals = (overrides: Record<string, unknown> = {}) => ({
+    attempts: 0, runSeconds: null, activeSeconds: null, costUsd: null, costMissing: 0, ...overrides,
+  });
+  const stages = (rows: unknown[], overrides: Record<string, unknown> = {}) => ({
+    kind: 'stages', rows, totals: totals(), ...overrides,
   });
   const entries = (page: ReturnType<typeof load>) =>
     page.section('Progress')?.descendants().filter((node) => node.classList.contains('mg-tl-item')) ?? [];
-  const titleOf = (item: FakeElement | undefined): string | undefined =>
-    (item?.querySelector('.mg-tl-main')?.children[0] as FakeElement | undefined)?.textContent;
-
-  it('draws Progress as a timeline: one entry per attempt on a rail, with no framed card', () => {
+  const nameOf = (item: FakeElement | undefined): string | undefined => item?.querySelector('.mg-tl-name')?.textContent;
+  const pillOf = (item: FakeElement | undefined) => item?.querySelector('.mg-tl-pill');
+  const dotOf = (item: FakeElement | undefined) => item?.querySelector('.mg-tl-dot');
+  const stateName = (item: FakeElement | undefined): string | undefined =>
+    dotOf(item)?.querySelector('.mg-visually-hidden')?.textContent;
+  const progressOf = (rows: unknown[], overrides: Record<string, unknown> = {}) => {
     const page = load();
-    page.deliver(pageModel({
-      progress: {
-        kind: 'stages',
-        rows: [
-          stageRow({ id: 'plan' }),
-          stageRow({
-            id: 'implement',
-            state: 'running',
-            isCurrent: true,
-            history: [{ order: 2, attempt: 1, state: 'running', decision: null, completedAt: null }],
-          }),
-          stageRow({ id: 'review', state: 'not-run', attempts: null, history: [] }),
-        ],
-      },
-    }));
+    page.deliver(pageModel({ progress: stages(rows, overrides) }));
+    return page;
+  };
+  const single = (extra: Record<string, unknown>, row: Record<string, unknown> = {}) =>
+    entries(progressOf([stageRow({ history: [attempt(1, extra)], ...row })]))[0];
 
-    const progress = page.section('Progress');
+  it('draws Progress as an ordered timeline of rows on a rail, with no framed card', () => {
+    const page = progressOf([
+      stageRow({ id: 'plan' }),
+      stageRow({ id: 'implement', state: 'running', isCurrent: true, history: [attempt(2, { state: 'running' })] }),
+      stageRow({ id: 'review', state: 'not-run', attempts: null, history: [] }),
+    ]);
     const rows = entries(page);
-    expect(progress?.querySelector('.mg-tl')?.tagName).toBe('UL');
-    expect(progress?.descendants().some((node) => node.classList.contains('mg-item'))).toBe(false);
-    expect(rows.map(titleOf)).toEqual(['plan', 'implement', 'review']);
-    for (const row of rows) {
-      expect((row.children[0] as FakeElement | undefined)?.className).toContain('mg-tl-marker');
-      expect(row.descendants().some((node) => node.tagName === 'BUTTON')).toBe(false);
-    }
-    // The state is the dot only: icon, hidden text for readers and the tooltip, never a visible word.
-    const dot = rows[0]?.querySelector('.mg-status');
-    expect(dot?.className).toContain('mg-status--compact');
-    expect(dot?.querySelector('.mg-visually-hidden')?.textContent).toBe('Completed');
-    expect(dot?.attrs['data-tip']).toContain('Completed');
-    expect(rows[0]?.querySelector('.mg-tl-main')?.textContent).not.toContain('Completed');
+    expect(page.section('Progress')?.querySelector('.mg-tl')?.tagName).toBe('OL');
+    expect(page.section('Progress')?.descendants().some((node) => node.classList.contains('mg-item'))).toBe(false);
+    expect(rows.map(nameOf)).toEqual(['plan', 'implement', 'review']);
     expect(rows[1]?.className).toContain('mg-tl-item--info');
-    expect(rows[1]?.querySelector('.mg-status')?.className).toContain('mg-status--info');
-    // A stage that never ran sits last with an empty dot and muted text.
     expect(rows[2]?.className).toContain('mg-tl-item--muted');
-    expect(rows[2]?.querySelector('.mg-status')?.className).toContain('mg-status--muted');
-    expect(rows[2]?.querySelector('.mg-tl-main')?.textContent).toBe('review');
-    expect(rows[2]?.textContent).not.toContain('#');
+    // The old metadata and answers lines are gone from the collapsed view.
+    for (const old of ['.mg-tl-sub', '.mg-tl-note', '.mg-tl-head .mg-tl-meta']) {
+      expect(page.section('Progress')?.querySelector(old)).toBeNull();
+    }
   });
 
-  it('shows the attempt number, the decision badge and the reason an attempt ran', () => {
-    const page = load();
-    page.deliver(pageModel({
-      progress: {
-        kind: 'stages',
-        rows: [stageRow({
-          attempts: 2,
-          decision: 'approved',
-          history: [
-            { order: 1, attempt: 1, state: 'completed', decision: 'revise', completedAt: null, ...attemptFacts() },
-            {
-              order: 2, attempt: 2, state: 'completed', decision: 'approved', completedAt: null,
-              ...attemptFacts({ reason: { kind: 'revise', from: { stage: 'plan', attempt: 1 } } }),
-            },
-          ],
-        })],
-      },
-    }));
-
-    const rows = entries(page);
-    expect(rows.map(titleOf)).toEqual(['plan', 'plan']);
-    expect(rows.map((row) => (row.querySelector('.mg-tl-main')?.children[1] as FakeElement | undefined)?.textContent)).toEqual(['#1', '#2']);
-    const decisions = rows.map((row) => row.querySelector('.mg-tl-main')?.descendants().filter((node) => node.classList.contains('mg-status')).at(-1));
-    expect(decisions.map((node) => node?.textContent)).toEqual(['revise', 'approved']);
-    expect(decisions.map((node) => node?.className)).toEqual(['mg-status mg-status--warn', 'mg-status mg-status--ok']);
-    expect(rows[0]?.textContent).not.toContain('←');
-    expect(rows[1]?.textContent).toContain('← revise from plan #1');
+  it('shows the attempt number, the relation line and the summary, and nothing for a plain attempt', () => {
+    const rows = entries(progressOf([stageRow({
+      attempts: 2,
+      history: [attempt(1), attempt(2, { reason: { kind: 'revise', from: { stage: 'plan', attempt: 1 } }, summary: 'All good.' })],
+    })]));
+    expect(rows.map((row) => row.querySelector('.mg-tl-number')?.textContent)).toEqual(['#1', '#2']);
+    expect(rows[0]?.querySelector('.mg-tl-relation')).toBeNull();
+    expect(rows[0]?.querySelector('.mg-tl-summary')).toBeNull();
+    expect(rows[1]?.querySelector('.mg-tl-relation')?.textContent).toBe('↳ revise from plan #1');
+    expect(rows[1]?.querySelector('.mg-tl-summary')?.textContent).toBe('All good.');
   });
 
-  it('names a routed attempt only from the routing the model reports', () => {
-    const page = load();
-    page.deliver(pageModel({
-      progress: {
-        kind: 'stages',
-        rows: [stageRow({
-          history: [{
-            order: 3, attempt: 3, state: 'completed', decision: null, completedAt: null,
-            ...attemptFacts({ reason: { kind: 'routed', from: { stage: 'review_plan', attempt: 1 } } }),
-          }],
-        })],
-      },
-    }));
-    expect(entries(page)[0]?.textContent).toContain('← routed from review_plan #1');
+  it('words each relation alone: answer, revise, routed and retry', () => {
+    const rows = entries(progressOf([stageRow({
+      history: [
+        attempt(1),
+        attempt(2, { reason: { kind: 'answer' } }),
+        attempt(3, { reason: { kind: 'revise', from: { stage: 'review_work', attempt: 1 } } }),
+        attempt(4, { reason: { kind: 'routed', from: { stage: 'review_work', attempt: 2 } } }),
+        attempt(5, { retryOf: { stage: 'plan', attempt: 4 } }),
+      ],
+    })]));
+    expect(rows.map((row) => row.querySelector('.mg-tl-relation')?.textContent ?? null)).toEqual([
+      null,
+      '↳ after your answer',
+      '↳ revise from review_work #1',
+      '↳ routed from review_work #2',
+      '↳ retry of plan #4',
+    ]);
+    expect(rows[1]?.textContent).not.toContain('retry of');
+    expect(rows[4]?.textContent).not.toContain('after your answer');
   });
 
-  it('shows the full model and effort under the attempt, cut by CSS and without a tooltip', () => {
-    const page = load();
-    page.deliver(pageModel({
-      progress: {
-        kind: 'stages',
-        rows: [stageRow({
-          history: [{
-            order: 1, attempt: 1, state: 'completed', decision: null, completedAt: null,
-            ...attemptFacts({ model: 'claude-sonnet-5-5-20260101', effort: 'medium' }),
-          }],
-        })],
-      },
-    }));
-    const sub = entries(page)[0]?.querySelector('.mg-tl-sub');
-    expect(sub?.textContent).toBe('claude-sonnet-5-5-20260101 · medium');
-    // The model line carries no tooltip, even when it is cut.
-    expect(sub?.attrs['data-tip']).toBeUndefined();
-    expect(entries(page)[0]?.querySelector('.mg-tl-subline')?.attrs['data-tip']).toBeUndefined();
+  describe('states', () => {
+    interface Expected { tone: string; shape: string; pill: string | null; pillTone?: string; name: string }
+    const cases: [string, Record<string, unknown>, Expected][] = [
+      ['completed, no decision', {}, { tone: 'ok', shape: 'solid', pill: null, name: 'Completed' }],
+      ['asked', { asked: true, decision: 'revise' }, { tone: 'warn', shape: 'hollow', pill: 'Asked', pillTone: 'warn', name: 'Asked a question' }],
+      ['revise', { decision: 'revise' }, { tone: 'warn', shape: 'solid', pill: 'Revise', pillTone: 'warn', name: 'Completed' }],
+      ['approved', { decision: 'approved' }, { tone: 'ok', shape: 'solid', pill: 'Approved', pillTone: 'ok', name: 'Completed' }],
+      ['approved with comments', { decision: 'approved-with-comments' }, { tone: 'ok', shape: 'solid', pill: 'Approved with comments', pillTone: 'ok', name: 'Completed' }],
+      ['other decision', { decision: 'go' }, { tone: 'ok', shape: 'solid', pill: 'go', pillTone: 'muted', name: 'Completed' }],
+      ['failed', { state: 'failed' }, { tone: 'error', shape: 'solid', pill: 'Failed', pillTone: 'error', name: 'Failed' }],
+      ['stopped', { state: 'stopped' }, { tone: 'muted', shape: 'solid', pill: 'Paused', pillTone: 'muted', name: 'Stopped' }],
+      ['cancelled', { state: 'cancelled' }, { tone: 'muted', shape: 'solid', pill: 'Paused', pillTone: 'muted', name: 'Cancelled' }],
+      ['blocked', { state: 'blocked' }, { tone: 'error', shape: 'dashed', pill: 'Blocked', pillTone: 'error', name: 'Blocked' }],
+      ['running', { state: 'running' }, { tone: 'info', shape: 'solid', pill: 'Running', pillTone: 'info', name: 'Running' }],
+      ['unknown', { state: 'unknown' }, { tone: 'muted', shape: 'solid', pill: 'Unknown', pillTone: 'muted', name: 'Unknown' }],
+      ['skipped execution', { state: 'skipped' }, { tone: 'muted', shape: 'solid', pill: 'Unknown', pillTone: 'muted', name: 'Skipped' }],
+    ];
+    it.each(cases)('draws %s with its dot shape, pill and accessible state name', (_label, extra, expected) => {
+      const row = single(extra);
+      expect(dotOf(row)?.className).toBe(`mg-tl-dot mg-tl-dot--${expected.tone} mg-tl-dot--${expected.shape}`);
+      expect(stateName(row)).toBe(expected.name);
+      if (expected.pill === null) expect(pillOf(row)).toBeNull();
+      else {
+        expect(pillOf(row)?.textContent).toBe(expected.pill);
+        expect(pillOf(row)?.className).toContain(`mg-tl-pill--${expected.pillTone}`);
+      }
+    });
+
+    it('shows a decision that collides with a state label or an inherited key verbatim in the neutral pill', () => {
+      for (const decision of ['blocked', 'constructor', '__proto__', 'toString', 'asked', 'Approved']) {
+        const row = single({ decision });
+        expect(pillOf(row)?.textContent, decision).toBe(decision);
+        expect(pillOf(row)?.className, decision).toContain('mg-tl-pill--muted');
+        expect(stateName(row), decision).toBe('Completed');
+      }
+    });
+
+    it('softens the failed pill, names stopped and cancelled in the Paused tooltip, and keeps the not-run row static', () => {
+      expect(pillOf(single({ state: 'failed' }))?.className).toContain('mg-tl-pill--soft');
+      expect(pillOf(single({ state: 'stopped' }))?.attrs['data-tip']).toBe('Stopped');
+      expect(pillOf(single({ state: 'cancelled' }))?.attrs['data-tip']).toBe('Cancelled');
+      const [notRun] = entries(progressOf([stageRow({ id: 'review', state: 'not-run', attempts: null, history: [] })]));
+      expect(dotOf(notRun)?.className).toBe('mg-tl-dot mg-tl-dot--muted mg-tl-dot--hollow');
+      expect(pillOf(notRun)).toBeNull();
+      expect(notRun?.querySelector('.mg-tl-duration-text')?.textContent).toBe('—');
+      expect(notRun?.descendants().some((node) => node.tagName === 'BUTTON' || node.tagName === 'DL')).toBe(false);
+      // A stage with only skipped executions is the same static not-run style.
+      const [skipped] = entries(progressOf([stageRow({ id: 'x', state: 'skipped', attempts: 3, history: [] })]));
+      expect(dotOf(skipped)?.className).toContain('mg-tl-dot--hollow');
+      expect(stateName(skipped)).toBe('Skipped');
+    });
+
+    it('puts the state name and the times in the dot tooltip', () => {
+      const row = single({ state: 'blocked', createdAt: '2026-11-01T10:00:00.000Z', completedAt: '2026-11-01T10:05:00.000Z' });
+      const tip = dotOf(row)?.attrs['data-tip'] ?? '';
+      expect(tip).toContain('Blocked');
+      expect(tip).toContain('started ');
+      expect(tip).toContain('finished ');
+    });
   });
 
-  const usage = (overrides: Record<string, unknown> = {}) => ({
-    inputTokens: null,
-    outputTokens: null,
-    reasoningTokens: null,
-    cacheReadTokens: null,
-    cacheWriteTokens: null,
-    costUsd: null,
-    ...overrides,
-  });
-  const done = (order: number, extra: Record<string, unknown>) => ({
-    order, attempt: order, state: 'completed', decision: null, completedAt: null, ...attemptFacts(extra),
+  describe('header', () => {
+    const noteOf = (progress: Record<string, unknown>) => {
+      const page = load();
+      page.deliver(pageModel({ progress }));
+      return page.section('Progress')?.querySelector('.mg-section-note');
+    };
+
+    it('reads N attempts · time · $cost, with the active time and the partial cost in tooltips', () => {
+      const note = noteOf(stages([stageRow({})], {
+        totals: totals({ attempts: 2, runSeconds: 282, activeSeconds: 1458, costUsd: 0.094, costMissing: 1 }),
+      }));
+      expect(note?.textContent).toBe('2 attempts · 4m 42s · $0.09');
+      const tips = (note?.descendants() ?? []).filter((node) => node.attrs['data-tip']).map((node) => node.attrs['data-tip']);
+      expect(tips).toEqual(['Total run time of the attempts · Active 24m 18s', 'Excludes 1 attempt without cost data']);
+      expect(note?.textContent).not.toContain('+');
+    });
+
+    it('omits the unknown parts, keeps a plain tooltip without active time and none without a missing cost', () => {
+      const note = noteOf(stages([stageRow({})], { totals: totals({ attempts: 1, runSeconds: 90, costUsd: 2.281 }) }));
+      expect(note?.textContent).toBe('1 attempt · 1m 30s · $2.28');
+      const tips = (note?.descendants() ?? []).filter((node) => node.attrs['data-tip']).map((node) => node.attrs['data-tip']);
+      expect(tips).toEqual(['Total run time of the attempts']);
+      expect(noteOf(stages([stageRow({})], { totals: totals({ attempts: 1 }) }))?.textContent).toBe('1 attempt');
+    });
+
+    it('keeps the explanatory note when nothing is known, for stages and for a role session', () => {
+      expect(noteOf(stages([]))?.textContent).toBe('Every attempt, in the order it ran.');
+      expect(noteOf({ kind: 'executions', rows: [], totals: totals() })?.textContent).toBe('Executions of this role session.');
+    });
   });
 
-  it('shows the duration on the head line and the usage cluster, one field each, on the model line', () => {
-    const page = load();
-    page.deliver(pageModel({
-      progress: {
-        kind: 'stages',
-        rows: [stageRow({
-          attempts: 2,
-          history: [
-            done(1, {
-              model: 'sonnet', effort: 'medium', wallSeconds: 62,
-              usage: usage({
-                costUsd: 0.094, inputTokens: 8, outputTokens: 1100, reasoningTokens: 300,
-                cacheWriteTokens: 16000, cacheReadTokens: 3730000,
-              }),
-            }),
-            done(2, {
-              wallSeconds: 220,
-              usage: usage({ inputTokens: 72100, outputTokens: 3600, cacheWriteTokens: 0, cacheReadTokens: 706000 }),
-            }),
-          ],
-        })],
-        totals: {
-          activeSeconds: 282,
-          wallSeconds: 1458,
-          usage: usage({
-            costUsd: 0.094, inputTokens: 72108, outputTokens: 4700, cacheWriteTokens: 16000, cacheReadTokens: 4436000,
-          }),
-          costMissing: 1,
+  describe('duration', () => {
+    it('scales each bar to the longest row and draws a placeholder without a duration', () => {
+      const rows = entries(progressOf([stageRow({
+        history: [attempt(1, { wallSeconds: 50 }), attempt(2, { wallSeconds: 200 }), attempt(3)],
+      })]));
+      expect(rows.map((row) => row.querySelector('.mg-tl-duration-text')?.textContent)).toEqual(['50s', '3m 20s', '—']);
+      expect(rows.map((row) => row.querySelector('.mg-tl-bar-fill')?.style.values['--mg-tl-ratio'] ?? null)).toEqual(['0.25', '1', null]);
+    });
+  });
+
+  describe('detail', () => {
+    const detailOf = (extra: Record<string, unknown>): string[] => {
+      const row = single(extra);
+      return (row?.querySelector('.mg-tl-detail')?.descendants() ?? []).filter((node) => node.tagName === 'DT' || node.tagName === 'DD').map((node) => node.textContent);
+    };
+
+    it('shows Role, Model and Cost, with placeholders for a missing model and cost', () => {
+      expect(detailOf({ role: 'planner', model: 'sonnet', effort: 'high', costUsd: 0.5 }))
+        .toEqual(['Role', 'planner', 'Model', 'sonnet · high', 'Cost', '$0.50']);
+      expect(detailOf({})).toEqual(['Model', '—', 'Cost', '—']);
+      expect(detailOf({ model: 'sonnet' })).toEqual(['Model', 'sonnet', 'Cost', '—']);
+    });
+
+    it('shows Answers only on an asking attempt with at least one answer, and the reply with its attribution', () => {
+      expect(detailOf({ asked: true, answerCount: 7 })).toEqual(['Model', '—', 'Cost', '—', 'Answers', '7 answers']);
+      expect(detailOf({ asked: true, answerCount: 1 })).toContain('1 answer');
+      expect(detailOf({ asked: true, answerCount: null })).not.toContain('Answers');
+      expect(detailOf({ reply: { text: 'go on', origin: 'human' } })).toEqual(['Model', '—', 'Cost', '—', 'Reply', 'go on']);
+      expect(detailOf({ reply: { text: 'go on', origin: 'cut_off' } }))
+        .toEqual(['Model', '—', 'Cost', '—', 'Cut-off reply written by Migent', 'go on']);
+    });
+
+    it('keeps the collapsed row free of cost, model, answers and raw JSON, and renders text as text', () => {
+      const row = single({ model: 'sonnet', costUsd: null, asked: true, answerCount: 2, summary: '<b>hi</b>', reply: { text: '{"a":1}', origin: 'human' } });
+      const collapsed = row?.querySelector('.mg-tl-row')?.textContent ?? '';
+      for (const old of ['no cost record', '$+', 'Your answers', '{', 'sonnet']) expect(collapsed).not.toContain(old);
+      expect(row?.querySelector('.mg-tl-summary')?.textContent).toBe('<b>hi</b>');
+      expect(row?.descendants().some((node) => node.tagName === 'B')).toBe(false);
+    });
+  });
+
+  describe('accessible name', () => {
+    const buttonOf = (extra: Record<string, unknown>) => single(extra)?.querySelector('.mg-tl-row');
+    const describedBy = (page: FakeElement | undefined, id: string) =>
+      page?.descendants().find((node) => node.id === id)?.textContent;
+
+    it('names the button from the stage, number, pill or state and duration, not from the summary', () => {
+      const withPill = buttonOf({ decision: 'approved', wallSeconds: 62, summary: 'A long summary.' });
+      expect(withPill?.attrs['aria-label']).toBe('plan #1, Approved, 1m 2s');
+      const noPill = buttonOf({});
+      expect(noPill?.attrs['aria-label']).toBe('plan #1, Completed');
+      expect(buttonOf({ state: 'stopped', wallSeconds: 5 })?.attrs['aria-label']).toBe('plan #1, Paused, 5s');
+    });
+
+    it('describes the button with the relation, the summary and a state the pill does not name', () => {
+      const row = single({ state: 'cancelled', summary: 'Stopped early.', reason: { kind: 'answer' } });
+      const button = row?.querySelector('.mg-tl-row');
+      const ids = (button?.attrs['aria-describedby'] ?? '').split(' ');
+      expect(ids.map((id) => describedBy(row, id))).toEqual(['Cancelled', '↳ after your answer', 'Stopped early.']);
+      // A state the pill already says is not repeated.
+      const failed = single({ state: 'failed' })?.querySelector('.mg-tl-row');
+      expect(failed?.attrs['aria-describedby']).toBeUndefined();
+    });
+  });
+
+  describe('expansion identity', () => {
+    it('keeps the same execution open when a repost switches between the stage and execution views', () => {
+      const page = load();
+      const id = '0001-plan--attempt-01';
+      page.deliver(pageModel({ progress: stages([stageRow({ history: [attempt(1, { executionId: id, role: 'planner' })] })]) }));
+      const button = () => entries(page)[0]?.querySelector('.mg-tl-row');
+      button()?.click();
+      expect(button()?.attrs['aria-expanded']).toBe('true');
+      page.deliver(pageModel({
+        progress: {
+          kind: 'executions',
+          totals: totals(),
+          rows: [{ executionId: id, stage: 'plan', attempt: 1, state: 'completed', decision: null, completedAt: null, isCurrent: false, ...attemptFacts({ role: 'planner' }) }],
         },
-      },
-    }));
-    const rows = entries(page);
-    // The head line carries the duration only: no tokens.
-    expect(rows[0]?.querySelector('.mg-tl-meta')?.textContent).toBe('1m 2s');
-    expect(rows[1]?.querySelector('.mg-tl-meta')?.textContent).toBe('3m 40s');
-    const sub = (row: FakeElement | undefined) => row?.querySelector('.mg-tl-sub');
-    const tip = (row: FakeElement | undefined) =>
-      sub(row)?.descendants().find((node) => node.attrs['data-tip'])?.attrs['data-tip'];
-    // The cost follows the effort; the token breakdown is its tooltip. No cost reads "no cost record", still tipped.
-    expect(sub(rows[0])?.textContent).toMatch(/ · 0\.09\$$/);
-    expect(tip(rows[0])).toBe('8 in · 1.1k out · 16k cw · 3.7M cr');
-    // Attempt 2 has no model or effort, so the cost stands alone with no leading dot.
-    expect(sub(rows[1])?.textContent).toBe('no cost record');
-    expect(tip(rows[1])).toBe('72.1k in · 3.6k out · 0 cw · 706k cr');
-    expect(rows[0]?.querySelector('.mg-tl-sub-end')).toBeFalsy();
+      }));
+      expect(button()?.attrs['aria-expanded']).toBe('true');
+    });
 
-    const progress = page.section('Progress');
-    expect(progress?.textContent).toContain('2 attempts');
-    const total = progress?.querySelector('.mg-section-note');
-    expect(total?.textContent).toBe('active 4m 42s · wall 24m 18s · 0.09$+');
-    expect(total?.descendants().find((node) => node.textContent === '0.09$+')?.attrs['data-tip'])
-      .toBe('72.1k in · 4.7k out · 16k cw · 4.4M cr; 1 attempt has no cost');
-  });
-
-  it('drops a null field, an emptied group and an unknown active or wall time', () => {
-    const page = load();
-    page.deliver(pageModel({
-      progress: {
-        kind: 'stages',
-        rows: [stageRow({ history: [done(1, { usage: usage({ outputTokens: 500, cacheReadTokens: 2000 }) })] })],
-        totals: { activeSeconds: null, wallSeconds: 90, usage: usage({ outputTokens: 500 }), costMissing: 0 },
-      },
-    }));
-    expect(entries(page)[0]?.querySelector('.mg-tl-sub')?.textContent).toMatch(/no cost record$/);
-    expect(page.section('Progress')?.querySelector('.mg-section-note')?.textContent).toBe('wall 1m 30s · no cost record');
-  });
-
-  it('shows a total cost without the plus when every attempt reported one', () => {
-    const page = load();
-    page.deliver(pageModel({
-      progress: {
-        kind: 'executions',
-        rows: [],
-        totals: { activeSeconds: null, wallSeconds: null, usage: usage({ costUsd: 2.281 }), costMissing: 0 },
-      },
-    }));
-    const total = page.section('Progress')?.querySelector('.mg-section-note');
-    expect(total?.textContent).toBe('2.28$');
-    expect(total?.descendants().some((node) => node.attrs['data-tip'] !== undefined)).toBe(false);
-  });
-
-  it('marks an attempt that ended with a question, with an asked badge instead of the completed tick', () => {
-    const page = load();
-    page.deliver(pageModel({
-      progress: {
-        kind: 'stages',
-        rows: [stageRow({
-          history: [{
-            ...done(1, { asked: true, createdAt: '2026-11-01T10:00:00.000Z' }),
-            completedAt: '2026-11-01T10:05:00.000Z',
-          }],
-        })],
-      },
-    }));
-    const [row] = entries(page);
-    const marker = row?.querySelector('.mg-tl-marker')?.querySelector('.mg-status');
-    expect(marker?.className).toContain('mg-status--warn');
-    expect(marker?.attrs['data-tip']).toMatch(/^Asked a question · started /);
-    expect(marker?.querySelector('.mg-visually-hidden')?.textContent).toBe('Asked a question');
-    const main = row?.querySelector('.mg-tl-main');
-    expect(main?.textContent).toContain('asked');
-    expect(main?.textContent).not.toContain('Completed');
-  });
-
-  it('words why an attempt ran from its reason, and keeps resumes only in that label tooltip', () => {
-    const page = load();
-    page.deliver(pageModel({
-      progress: {
-        kind: 'stages',
-        rows: [stageRow({
+    it('does not share expansion between two executions with the same stage, attempt and order', () => {
+      const page = load();
+      page.deliver(pageModel({
+        progress: stages([stageRow({
           history: [
-            done(1, {}),
-            done(2, { reason: { kind: 'answer' }, resumes: { stage: 'plan', attempt: 1 } }),
-            done(3, { reason: { kind: 'revise', from: { stage: 'review_work', attempt: 1 } } }),
-            done(4, { reason: { kind: 'routed', from: { stage: 'review_work', attempt: 2 } } }),
-            done(5, { resumes: { stage: 'plan', attempt: 1 } }),
+            attempt(1, { executionId: '0001-plan--attempt-01', role: 'a' }),
+            attempt(1, { executionId: '0001-plan--attempt-01-b', role: 'b' }),
           ],
-        })],
-      },
-    }));
-    const rows = entries(page);
-    const label = (row: FakeElement | undefined) =>
-      row?.querySelector('.mg-tl-main')?.descendants().find((node) => node.classList.contains('mg-muted'));
-    expect(label(rows[0])).toBeUndefined();
-    expect(label(rows[1])?.textContent).toBe('← after your answer');
-    expect(label(rows[1])?.attrs['data-tip']).toBe('resumes plan #1');
-    expect(label(rows[2])?.textContent).toBe('← revise from review_work #1');
-    expect(label(rows[2])?.attrs['data-tip']).toBeUndefined();
-    expect(label(rows[3])?.textContent).toBe('← routed from review_work #2');
-    // Resumes without a label has nowhere to show.
-    expect(label(rows[4])).toBeUndefined();
-    expect(rows[4]?.textContent).not.toContain('resumes');
+        })]),
+      }));
+      const buttons = () => entries(page).map((row) => row.querySelector('.mg-tl-row'));
+      buttons()[0]?.click();
+      expect(buttons().map((button) => button?.attrs['aria-expanded'])).toEqual(['true', 'false']);
+    });
   });
 
-  it('leaves out what the data does not say: no metrics, model, effort or times, and no placeholder', () => {
-    const page = load();
-    page.deliver(pageModel({
-      progress: {
-        kind: 'stages',
-        rows: [stageRow({
-          history: [{ order: 1, attempt: 1, state: 'completed', decision: null, completedAt: null, ...attemptFacts({ model: 'm' }) }],
-        })],
-      },
-    }));
-    const [row] = entries(page);
-    expect(row?.querySelector('.mg-tl-meta')).toBeNull();
-    expect(row?.querySelector('.mg-tl-sub')?.textContent).toBe('m');
-    expect(row?.querySelector('.mg-tl-note')).toBeNull();
-    expect(page.section('Progress')?.textContent).not.toMatch(/unknown|—|undefined|null|NaN/i);
-    // No attempt reports figures, so the head carries no totals.
-    expect(page.section('Progress')?.querySelector('.mg-section-note')?.textContent).toBe('Every attempt, in the order it ran.');
-    expect(row?.querySelector('.mg-tl-sub-end')).toBeNull();
-
-    // A model whose attempts predate every extra field still renders.
-    page.deliver(pageModel({ progress: { kind: 'stages', rows: [stageRow({})] } }));
-    expect(entries(page).map(titleOf)).toEqual(['plan']);
-  });
-
-  it('shows a blocker as a note and the absolute times in the dot tooltip', () => {
-    const page = load();
-    page.deliver(pageModel({
-      progress: {
-        kind: 'stages',
-        rows: [stageRow({
-          state: 'blocked',
-          history: [{
-            order: 1, attempt: 1, state: 'blocked', decision: null, completedAt: '2026-11-01T10:05:00.000Z',
-            ...attemptFacts({ blocker: 'needs a token', createdAt: '2026-11-01T10:00:00.000Z' }),
-          }],
-        })],
-      },
-    }));
-    const [row] = entries(page);
-    expect(row?.querySelector('.mg-tl-note')?.textContent).toBe('needs a token');
-    const tip = row?.querySelector('.mg-status')?.attrs['data-tip'] ?? '';
-    expect(tip).toContain('Blocked');
-    expect(tip).toContain('started ');
-    expect(tip).toContain('finished ');
-  });
-
-  it('shows the recorded error of a failed attempt as a note, in stage and role-session timelines', () => {
-    const page = load();
-    page.deliver(pageModel({
-      progress: {
-        kind: 'stages',
-        rows: [stageRow({
-          state: 'failed',
-          history: [{
-            order: 1, attempt: 1, state: 'failed', decision: null, completedAt: null,
-            ...attemptFacts({ error: 'verify failed: tests red' }),
-          }],
-        })],
-      },
-    }));
-    expect(entries(page)[0]?.querySelector('.mg-tl-note')?.textContent).toBe('verify failed: tests red');
-
-    page.deliver(pageModel({
-      progress: {
-        kind: 'executions',
-        rows: [{
-          executionId: '0001-review--attempt-01', stage: 'review', attempt: 1, state: 'failed', decision: null,
-          completedAt: null, isCurrent: false, ...attemptFacts({ error: 'handoff file invalid' }),
-        }],
-      },
-    }));
-    expect(entries(page)[0]?.querySelector('.mg-tl-note')?.textContent).toBe('handoff file invalid');
+  it('toggles a row and keeps it open after the model is posted again', () => {
+    const page = progressOf([stageRow({ history: [attempt(1, { role: 'planner' })] })]);
+    const button = () => entries(page)[0]?.querySelector('.mg-tl-row');
+    expect(button()?.tagName).toBe('BUTTON');
+    expect(button()?.attrs['aria-expanded']).toBe('false');
+    button()?.click();
+    expect(button()?.attrs['aria-expanded']).toBe('true');
+    page.deliver(pageModel({ progress: stages([stageRow({ history: [attempt(1, { role: 'planner' })] })]) }));
+    expect(button()?.attrs['aria-expanded']).toBe('true');
+    expect(entries(page)[0]?.querySelector('.mg-tl-detail')?.hidden).toBe(false);
   });
 
   it('orders attempts of every stage by when they ran, then the stages that never ran', () => {
-    const page = load();
-    const attempt = (order: number, n: number) => ({ order, attempt: n, state: 'completed', decision: null, completedAt: null });
-    page.deliver(pageModel({
-      progress: {
-        kind: 'stages',
-        rows: [
-          stageRow({ id: 'implement', attempts: 2, history: [attempt(1, 1), attempt(3, 2)] }),
-          stageRow({ id: 'review', attempts: 2, history: [attempt(2, 1), attempt(4, 2)] }),
-          stageRow({ id: 'pr', state: 'not-run', attempts: null, history: [] }),
-        ],
-      },
-    }));
-    const rows = entries(page);
-    expect(rows.map((row) => titleOf(row) + ' ' + (row.textContent.match(/#\d/)?.[0] ?? '')))
-      .toEqual(['implement #1', 'review #1', 'implement #2', 'review #2', 'pr ']);
-  });
-
-  it('maps a decision to a tone: approved ok, approved-with-comments ok, revise warn, anything else neutral', () => {
-    const page = load();
-    const toneOf = (decision: string): string => {
-      page.deliver(pageModel({ progress: { kind: 'stages', rows: [stageRow({ decision, history: [{ order: 1, attempt: 1, state: 'completed', decision, completedAt: null }] })] } }));
-      const badges = (page.section('Progress')?.descendants() ?? []).filter((node) => node.textContent === decision);
-      return badges.find((node) => node.classList.contains('mg-status'))?.className ?? '';
-    };
-    expect(toneOf('approved')).toContain('mg-status--ok');
-    expect(toneOf('approved-with-comments')).toContain('mg-status--ok');
-    expect(toneOf('revise')).toContain('mg-status--warn');
-    expect(toneOf('other')).toContain('mg-status--muted');
-  });
-
-  it('gives every progress state a distinct icon and name, and distinct tones to running, waiting, failed and completed', () => {
-    const page = load();
-    const states = ['running', 'question', 'blocked', 'failed', 'completed', 'stopped', 'cancelled', 'prepared', 'not-run', 'skipped', 'unknown'];
-    page.deliver(pageModel({
-      progress: { kind: 'stages', rows: states.map((state) => stageRow({ id: state, state, history: [] })) },
-    }));
-    const badges = entries(page).map((row) => row.querySelector('.mg-status'));
-    expect(badges).toHaveLength(states.length);
-    expect(badges.every((badge) => (badge?.attrs['data-tip'] ?? '') !== '')).toBe(true);
-    const icons = badges.map((badge) => JSON.stringify(badge?.descendants().map((node) => node.attrs.d ?? '')));
-    expect(new Set(icons).size).toBe(states.length);
-    const tone = (state: string): string => badges[states.indexOf(state)]?.className ?? '';
-    expect(new Set(['running', 'question', 'failed', 'completed'].map(tone)).size).toBe(4);
+    const rows = entries(progressOf([
+      stageRow({ id: 'implement', attempts: 2, history: [attempt(1), attempt(3)] }),
+      stageRow({ id: 'review', attempts: 2, history: [attempt(2), attempt(4)] }),
+      stageRow({ id: 'pr', state: 'not-run', attempts: null, history: [] }),
+    ]));
+    expect(rows.map((row) => nameOf(row) + ' ' + (row.querySelector('.mg-tl-number')?.textContent ?? '')))
+      .toEqual(['implement #1', 'review #2', 'implement #3', 'review #4', 'pr ']);
   });
 
   it('lists the execution turns of a role session as the same timeline', () => {
@@ -819,22 +737,20 @@ describe('Overview page', () => {
     page.deliver(pageModel({
       progress: {
         kind: 'executions',
+        totals: totals({ attempts: 2 }),
         rows: [
-          { executionId: '0001-review--attempt-01', stage: 'review', attempt: 1, state: 'completed', decision: 'approved', completedAt: null, isCurrent: false, ...attemptFacts({ model: 'claude-opus-5-5', effort: 'high', wallSeconds: 75, usage: usage({ inputTokens: 21000 }) }) },
-          { executionId: '0002-review--attempt-02', stage: 'review', attempt: 2, state: 'failed', decision: null, completedAt: null, isCurrent: true, ...attemptFacts() },
+          { executionId: '0001-review--attempt-01', stage: 'review', attempt: 1, state: 'completed', decision: 'approved', completedAt: null, isCurrent: false, ...attemptFacts({ model: 'claude-opus-5-5', effort: 'high', wallSeconds: 75, role: 'reviewer' }) },
+          { executionId: '0002-review--attempt-02', stage: 'review', attempt: 2, state: 'failed', decision: null, completedAt: null, isCurrent: true, ...attemptFacts({ summary: 'handoff file invalid' }) },
         ],
       },
     }));
-
     const rows = entries(page);
-    expect(rows.map(titleOf)).toEqual(['review', 'review']);
-    expect(rows[0]?.textContent).toContain('#1');
-    expect(rows[0]?.textContent).toContain('approved');
-    expect(rows[0]?.textContent).toContain('claude-opus-5-5 · high');
-    expect(rows[0]?.querySelector('.mg-tl-meta')?.textContent).toBe('1m 15s');
-    expect(rows[0]?.querySelector('.mg-status')?.className).toContain('mg-status--compact');
-    expect(rows[1]?.querySelector('.mg-status')?.className).toContain('mg-status--error');
+    expect(rows.map(nameOf)).toEqual(['review', 'review']);
+    expect(pillOf(rows[0])?.textContent).toBe('Approved');
+    expect(rows[0]?.querySelector('.mg-tl-duration-text')?.textContent).toBe('1m 15s');
     expect(rows[1]?.className).toContain('mg-tl-item--info');
+    expect(pillOf(rows[1])?.textContent).toBe('Failed');
+    expect(rows[1]?.querySelector('.mg-tl-summary')?.textContent).toBe('handoff file invalid');
     expect(page.section('Progress')?.querySelector('.mg-card-stack')).toBeNull();
   });
 

@@ -6,8 +6,9 @@ import {
   type ExecutionEntry,
   executionOutcomeStatus,
 } from './executions';
-import type { HumanInputFact } from './humanInput';
-import type { ExecutionView, UsageView } from './sessionMetricsModel';
+import type { HandoffSummary } from './handoffDocument';
+import type { HumanInputFact, InputOrigin } from './humanInput';
+import type { ExecutionView } from './sessionMetricsModel';
 import type { SessionStagePlan } from './workflowStages';
 
 /**
@@ -27,8 +28,8 @@ export type ProgressState =
 
 /** Another attempt, named by its stage and attempt number. */
 export interface AttemptRef {
-  stage: string;
-  attempt: number;
+  readonly stage: string;
+  readonly attempt: number;
 }
 
 /**
@@ -36,48 +37,57 @@ export interface AttemptRef {
  * (`revise` when that decision was `revise`, `routed` for any other decision).
  */
 export type RunReason =
-  | { kind: 'answer' }
-  | { kind: 'revise'; from: AttemptRef }
-  | { kind: 'routed'; from: AttemptRef };
+  | { readonly kind: 'answer' }
+  | { readonly kind: 'revise'; readonly from: AttemptRef }
+  | { readonly kind: 'routed'; readonly from: AttemptRef };
 
-/**
- * What an attempt shows beyond its state: the model and effort it ran with, its blocker, its times, why it ran,
- * and the duration and usage from `metrics.json`. Every field is null when the source does not say.
- */
+/** The reply an attempt opened with; answers are not carried, only their count on the asking attempt. */
+export interface ReplyFact {
+  readonly text: string | null;
+  readonly origin: InputOrigin | null;
+}
+
+/** What an attempt shows beyond its state. Every field is null when the source does not say. */
 export interface AttemptFacts {
-  model: string | null;
-  effort: string | null;
-  blocker: string | null;
-  /** The recorded failure reason and error; null when none. */
-  error: string | null;
-  createdAt: string | null;
-  wallSeconds: number | null;
-  /** Each token count and the cost as `metrics.json` reports them, never combined; null without a metrics entry. */
-  usage: UsageView | null;
-  /** The earlier attempt this one resumed, when `metrics.json` names one that is in the session. */
-  resumes: AttemptRef | null;
+  /** The stage's role, else the role `metrics.json` records for the attempt. */
+  readonly role: string | null;
+  readonly model: string | null;
+  readonly effort: string | null;
+  /** One line: the handoff summary, else the blocker, else the recorded error; whitespace collapsed. */
+  readonly summary: string | null;
+  readonly createdAt: string | null;
+  readonly wallSeconds: number | null;
+  /** The cost `metrics.json` reports; null when it has none. */
+  readonly costUsd: number | null;
   /** Why the attempt ran (`turn_kind` with `routed_from`); null when it started the stage or the data is not enough. */
-  reason: RunReason | null;
+  readonly reason: RunReason | null;
+  /** The failed, stopped, cancelled or blocked attempt this one resumed, when nothing else explains the run. */
+  readonly retryOf: AttemptRef | null;
   /** True when the attempt ended by asking a question (`outcome.status: question`). */
-  asked: boolean;
-  /** The human input this attempt opened with (a reply or answers); null when none is recorded. */
-  input: HumanInputFact | null;
+  readonly asked: boolean;
+  /** On an asking attempt, the number of questions answered so far; null otherwise or without a recorded answer. */
+  readonly answerCount: number | null;
+  /** The reply this attempt opened with; null when none is recorded or the input was answers. */
+  readonly reply: ReplyFact | null;
 }
 
 /** The attempts of one Progress block added up, for its header. */
 export interface ProgressTotals {
-  /** Sum of the attempts' durations: the time agents ran. Null when no attempt reports one. */
-  activeSeconds: number | null;
-  /** `metrics.json` `totals.wall_seconds`: the elapsed time of the session. Null when not reported. */
-  wallSeconds: number | null;
-  /** Per field, the sum over attempts that report it; null when none does, or without any metrics entry. */
-  usage: UsageView | null;
-  /** Attempts without a cost (no metrics entry, or none reported), so a summed cost understates the spend. */
-  costMissing: number;
+  readonly attempts: number;
+  /** Sum of the shown attempts' durations. Null when no attempt reports one. */
+  readonly runSeconds: number | null;
+  /** `metrics.json` `totals.active_seconds`: the session's active time. Null when not reported. */
+  readonly activeSeconds: number | null;
+  /** Sum of the reported costs; null when no attempt reports one. */
+  readonly costUsd: number | null;
+  /** Attempts without a cost, so a summed cost understates the spend. */
+  readonly costMissing: number;
 }
 
 /** One attempt of a stage, for the attempt history. */
 export interface StageAttempt extends AttemptFacts {
+  /** The execution id, the identity of the attempt across reposts and views. */
+  executionId: string;
   /** The execution order in the session, so attempts of every stage sort in the order they ran. */
   order: number;
   attempt: number;
@@ -125,10 +135,16 @@ export interface ProgressInput {
   latestExecutionId: string | null;
   /** `metrics.json` executions; absent for an old or running session, which then shows no duration or tokens. */
   metrics?: readonly ExecutionView[];
-  /** `metrics.json` `totals.wall_seconds`; absent when the file is. */
-  wallSeconds?: number | null;
+  /** `metrics.json` `totals.active_seconds`; absent when the file is. */
+  activeSeconds?: number | null;
   /** The human input each execution opened with, by execution id (`readInputIndex`); absent when none was read. */
   inputs?: ReadonlyMap<string, HumanInputFact>;
+  /** The handoff summary by execution id (`readHandoffIndex`). */
+  summaries?: ReadonlyMap<string, HandoffSummary>;
+  /** The answered-question count by asking execution id. */
+  answers?: ReadonlyMap<string, number>;
+  /** The role of a role session, used for execution rows. */
+  sessionRole?: string | null;
 }
 
 function stateOf(status: string | null): ProgressState {
@@ -189,64 +205,84 @@ function reasonOf(
   return { kind: 'routed', from };
 }
 
-const USAGE_FIELDS = [
-  'inputTokens',
-  'outputTokens',
-  'reasoningTokens',
-  'cacheReadTokens',
-  'cacheWriteTokens',
-  'costUsd',
-] as const;
-
-function totalsOf(attempts: readonly AttemptFacts[], wallSeconds: number | null): ProgressTotals {
-  const measured = attempts.flatMap((attempt) => (attempt.usage === null ? [] : [attempt.usage]));
-  const usage: UsageView | null = measured.length === 0
-    ? null
-    : {
-      inputTokens: null,
-      outputTokens: null,
-      reasoningTokens: null,
-      cacheReadTokens: null,
-      cacheWriteTokens: null,
-      costUsd: null,
-    };
-  if (usage !== null) {
-    for (const field of USAGE_FIELDS) usage[field] = sum(measured.map((one) => one[field]));
-  }
+function totalsOf(attempts: readonly AttemptFacts[], activeSeconds: number | null): ProgressTotals {
   return {
-    activeSeconds: sum(attempts.map((attempt) => attempt.wallSeconds)),
-    wallSeconds,
-    usage,
-    costMissing: attempts.filter((attempt) => (attempt.usage?.costUsd ?? null) === null).length,
+    attempts: attempts.length,
+    runSeconds: sum(attempts.map((attempt) => attempt.wallSeconds)),
+    activeSeconds,
+    costUsd: sum(attempts.map((attempt) => attempt.costUsd)),
+    costMissing: attempts.filter((attempt) => attempt.costUsd === null).length,
   };
 }
 
-/** The facts of every execution by id, resolving `resumes` and `routed from` to named attempts. */
-function factsOf(
-  executions: readonly ExecutionEntry[],
-  metrics: readonly ExecutionView[],
-  inputs: ReadonlyMap<string, HumanInputFact>,
-): (execution: ExecutionEntry) => AttemptFacts {
-  const byId = new Map(executions.map((execution) => [execution.id, execution]));
-  const metricsById = new Map(metrics.map((entry) => [entry.id, entry]));
+const RETRYABLE: readonly ProgressState[] = ['failed', 'stopped', 'cancelled', 'blocked'];
+
+function line(value: string | null = null): string | null {
+  const collapsed = (value ?? '').replaceAll(/\s+/g, ' ').trim();
+  return collapsed === '' ? null : collapsed;
+}
+
+interface FactsSource {
+  executions: readonly ExecutionEntry[];
+  metrics: readonly ExecutionView[];
+  inputs: ReadonlyMap<string, HumanInputFact>;
+  summaries: ReadonlyMap<string, HandoffSummary>;
+  answers: ReadonlyMap<string, number>;
+  /** The role the plan or session names for the attempt; null falls back to `metrics.json`. */
+  roleOf: (execution: ExecutionEntry) => string | null;
+}
+
+/** The summary line: the handoff summary, else a blocker (outcome, then handoff), else the recorded error. */
+function summaryOf(execution: ExecutionEntry, handoff: HandoffSummary | undefined): string | null {
+  return (
+    line(handoff?.summary) ??
+    line(executionBlocker(execution.execution)) ??
+    line(handoff?.blocker) ??
+    line(executionCause(execution.execution))
+  );
+}
+
+function replyOf(input: HumanInputFact | undefined): ReplyFact | null {
+  return input?.kind === 'reply' ? { text: line(input.text), origin: input.origin } : null;
+}
+
+/** The facts of every execution by id, resolving `retry of` and `routed from` to named attempts. */
+function factsOf(source: FactsSource): (execution: ExecutionEntry) => AttemptFacts {
+  const byId = new Map(source.executions.map((execution) => [execution.id, execution]));
+  const metricsById = new Map(source.metrics.map((entry) => [entry.id, entry]));
   const refOf = (id: string | null | undefined): AttemptRef | null => {
     const target = id === null || id === undefined ? undefined : byId.get(id);
     return target === undefined ? null : { stage: target.execution.stage_id, attempt: target.attempt };
   };
+  /** The attempt this one resumed, only when it ended without success and nothing else explains the run. */
+  const retryOf = (execution: ExecutionEntry, measured: ExecutionView | undefined, reason: RunReason | null) => {
+    if (reason !== null) return null;
+    const resumedId = execution.execution.resumes_execution_id ?? measured?.resumesExecutionId ?? null;
+    const resumed = resumedId === null ? undefined : byId.get(resumedId);
+    return resumed !== undefined && RETRYABLE.includes(attemptState(resumed)) ? refOf(resumedId) : null;
+  };
   return (execution) => {
     const measured = metricsById.get(execution.id);
+    const reason = reasonOf(
+      execution.execution.turn_kind ?? null,
+      refOf(measured?.routedFrom),
+      byId.get(measured?.routedFrom ?? ''),
+    );
+    const isAsked = executionOutcomeStatus(execution.execution) === 'question';
+    const answered = source.answers.get(execution.id) ?? 0;
     return {
+      role: source.roleOf(execution) ?? line(measured?.role),
       model: execution.execution.model ?? null,
       effort: executionEffort(execution.execution),
-      blocker: executionBlocker(execution.execution),
-      error: executionCause(execution.execution),
+      summary: summaryOf(execution, source.summaries.get(execution.id)),
       createdAt: execution.execution.created_at,
       wallSeconds: measured?.wallSeconds ?? null,
-      usage: measured?.usage ?? null,
-      resumes: refOf(measured?.resumesExecutionId),
-      reason: reasonOf(execution.execution.turn_kind ?? null, refOf(measured?.routedFrom), byId.get(measured?.routedFrom ?? '')),
-      asked: executionOutcomeStatus(execution.execution) === 'question',
-      input: inputs.get(execution.id) ?? null,
+      costUsd: measured?.usage.costUsd ?? null,
+      reason,
+      retryOf: retryOf(execution, measured, reason),
+      asked: isAsked,
+      answerCount: isAsked && answered >= 1 ? answered : null,
+      reply: replyOf(source.inputs.get(execution.id)),
     };
   };
 }
@@ -272,6 +308,7 @@ function stageRow(id: string, context: StageContext): StageProgressRow {
     history: stageExecutions
       .filter((execution) => execution.execution.status !== 'skipped')
       .map((execution) => ({
+        executionId: execution.id,
         order: execution.order,
         attempt: execution.attempt,
         state: attemptState(execution),
@@ -297,10 +334,18 @@ export function buildProgress(input: ProgressInput): SessionProgress {
     (left, right) => left.order - right.order || (left.id < right.id ? -1 : 1),
   );
   const running = latestRunning(executions, input.latestExecutionId);
-  const facts = factsOf(executions, input.metrics ?? [], input.inputs ?? new Map());
-  const wallSeconds = input.wallSeconds ?? null;
+  const activeSeconds = input.activeSeconds ?? null;
+  const common = {
+    executions,
+    metrics: input.metrics ?? [],
+    inputs: input.inputs ?? new Map<string, HumanInputFact>(),
+    summaries: input.summaries ?? new Map<string, HandoffSummary>(),
+    answers: input.answers ?? new Map<string, number>(),
+  };
 
   if (input.plan.kind !== 'ok' || input.plan.stages.length === 0) {
+    const sessionRole = line(input.sessionRole);
+    const facts = factsOf({ ...common, roleOf: () => sessionRole });
     const rows: ExecutionProgressRow[] = executions.map((execution) => ({
       executionId: execution.id,
       stage: execution.execution.stage_id,
@@ -311,9 +356,11 @@ export function buildProgress(input: ProgressInput): SessionProgress {
       isCurrent: execution.id === running?.id,
       ...facts(execution),
     }));
-    return { kind: 'executions', rows, totals: totalsOf(rows, wallSeconds) };
+    return { kind: 'executions', rows, totals: totalsOf(rows, activeSeconds) };
   }
 
+  const roles = new Map(input.plan.stages.map((stage) => [stage.id, stage.role]));
+  const facts = factsOf({ ...common, roleOf: (execution) => roles.get(execution.execution.stage_id) ?? null });
   const runningStageIds = new Set(input.runningStageIds);
   const planned = new Set(input.plan.stages.map((stage) => stage.id));
   const extraStages: string[] = [];
@@ -324,5 +371,5 @@ export function buildProgress(input: ProgressInput): SessionProgress {
   }
   const rows = [...input.plan.stages.map((stage) => stage.id), ...extraStages].map((id) =>
     stageRow(id, { facts, executions, runningStageIds, running }));
-  return { kind: 'stages', rows, totals: totalsOf(rows.flatMap((row) => row.history), wallSeconds) };
+  return { kind: 'stages', rows, totals: totalsOf(rows.flatMap((row) => row.history), activeSeconds) };
 }

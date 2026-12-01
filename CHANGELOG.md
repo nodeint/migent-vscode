@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Overview Progress block is a compact timeline. Each attempt shows its state, stage, result and duration, and a
+  click expands the role, model, cost, answers and reply. The header shows the attempts, total run time and cost, with
+  the active time and any missing cost data in tooltips. A resumed failed attempt shows `retry of`.
 - The Sessions view shows the sessions created in the last 30 days. Show more widens the window to 90, 180 and 365
   days, then 2 and 3 years, then everything, instead of loading a fixed number of sessions and dropping the group.
   The `migent.sessions.limit` setting is removed. Running sessions, sessions needing attention and prepared sessions

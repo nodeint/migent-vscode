@@ -103,7 +103,7 @@ describe('buildOverviewModel', () => {
     expect(model.progress).toEqual({
       kind: 'executions',
       rows: [],
-      totals: { activeSeconds: null, wallSeconds: null, usage: null, costMissing: 0 },
+      totals: { attempts: 0, runSeconds: null, activeSeconds: null, costUsd: null, costMissing: 0 },
     });
     expect(model.activity).toEqual({ visible: false });
     expect(model.actions).toEqual({ primary: null, secondary: [] });

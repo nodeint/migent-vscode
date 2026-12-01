@@ -1,8 +1,9 @@
 import type { AnswerModel } from '../../core/answerModel';
 import { buildAnswerModel } from '../../core/answerModel';
 import { readRecentEvents } from '../../core/eventTail';
-import { listExecutions } from '../../core/executions';
-import { readInputIndex } from '../../core/humanInput';
+import { executionOutcomeStatus, listExecutions } from '../../core/executions';
+import { readHandoffIndex } from '../../core/handoffDocument';
+import { readAnswerIndex, readInputIndex } from '../../core/humanInput';
 import { readMetrics } from '../../core/metrics';
 import { buildOverviewModel, type OverviewDigest, type OverviewInput } from '../../core/overviewModel';
 import { eventsPath, sessionDir } from '../../core/paths';
@@ -99,11 +100,18 @@ export function buildOverviewPage(
     input.executions = listExecutions(input.sessionDirPath);
     input.plan = readSessionStagePlan(context.root, entry.sessionId);
     input.inputs = readInputIndex(input.sessionDirPath);
+    input.summaries = readHandoffIndex(input.sessionDirPath);
+    const asking = new Set(
+      input.executions.filter((one) => executionOutcomeStatus(one.execution) === 'question').map((one) => one.id),
+    );
+    input.answers = new Map(
+      [...readAnswerIndex(input.sessionDirPath, asking).answers].map(([id, answer]) => [id, answer.byQuestion.size]),
+    );
     input.questions = records;
     const metrics = readMetrics(input.sessionDirPath);
     if (metrics.kind === 'ok') {
       input.metrics = metrics.metrics.executions.map(executionView);
-      input.wallSeconds = metrics.metrics.totals.wall_seconds ?? null;
+      input.activeSeconds = metrics.metrics.totals.active_seconds ?? null;
     }
     if (snapshot.displayState.state === 'running') {
       input.events = readRecentEvents(eventsPath(context.root, entry.sessionId), OVERVIEW_ACTIVITY_LIMIT);

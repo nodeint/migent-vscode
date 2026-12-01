@@ -1506,9 +1506,15 @@ select.mg-select:disabled {
   }
 }
 
-/* Timeline: a vertical list on a rail. Each entry has a status dot in the first column and its content beside it; the
-   rail runs from under the dot to the next entry and is absent on the last. Nothing is framed. */
+/* Timeline: an ordered list on a rail. Each row is a grid of dot, main text and duration; a row with detail is one
+   native button, and its detail list is the sibling under it. The rail runs from under the dot to the next row and is
+   absent on the last. Nothing is framed. */
+/* The list is one grid of three tracks (dot, main, duration). Each row and its button are subgrids, so every row
+   shares one duration track and a bar is the same share of the same pixel width on every row. */
 .mg-tl {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) minmax(48px, max-content);
+  column-gap: var(--mg-space-2);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1517,116 +1523,223 @@ select.mg-select:disabled {
 .mg-tl-item {
   position: relative;
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
-  column-gap: var(--mg-space-2);
-  padding-bottom: var(--mg-space-4);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  margin-bottom: var(--mg-space-2);
 }
 
+/* The rail joins two dots. A dot sits 7px below its item top (2px row padding, 5px margin) and is 10px tall, so the
+   rail starts at 17px, the bottom of this dot, and ends 7px into the next item, the top of the next dot. The next item
+   begins one row gap below this one. */
 .mg-tl-item:not(:last-child)::before {
   content: '';
   position: absolute;
   left: 9px;
-  top: 20px;
-  bottom: 2px;
+  top: 17px;
+  bottom: calc(-1 * (var(--mg-space-2) + 7px));
   width: 1px;
   background: var(--vscode-editorWidget-border, var(--vscode-panel-border, currentColor));
 }
 
 .mg-tl-item:last-child {
-  padding-bottom: 0;
+  margin-bottom: 0;
 }
 
-.mg-tl-marker {
+.mg-tl-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+  width: 100%;
+  margin: 0;
+  padding: 2px 4px 2px 0;
+  border: 0;
+  border-radius: var(--mg-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.mg-tl-row {
+  cursor: pointer;
+}
+
+button.mg-tl-row:hover {
+  background: var(--vscode-list-hoverBackground, transparent);
+}
+
+button.mg-tl-row:focus-visible {
+  outline: 1px solid var(--mg-focus);
+  outline-offset: 1px;
+}
+
+.mg-tl-dot {
+  box-sizing: border-box;
+  justify-self: center;
+  align-self: start;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  background: currentColor;
+}
+
+.mg-tl-dot--hollow {
+  background: transparent;
+}
+
+.mg-tl-dot--dashed {
+  background: transparent;
+  border-style: dashed;
+}
+
+.mg-tl-dot--ok { color: var(--mg-ok); }
+.mg-tl-dot--warn { color: var(--mg-warn); }
+.mg-tl-dot--error { color: var(--mg-error); }
+.mg-tl-dot--info { color: var(--mg-info); }
+.mg-tl-dot--muted { color: var(--mg-muted); }
+
+.mg-tl-main {
   display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 20px;
-}
-
-.mg-tl-body {
+  flex-direction: column;
   min-width: 0;
 }
 
 .mg-tl-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  column-gap: var(--mg-space-3);
-  min-height: 20px;
-}
-
-.mg-tl-main {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--mg-space-2);
-  min-width: 0;
+  min-height: 20px;
   overflow-wrap: anywhere;
 }
 
-.mg-tl-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--mg-space-2);
-  color: var(--mg-muted);
-  white-space: nowrap;
-}
-
-.mg-tl-subline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  column-gap: var(--mg-space-3);
-  margin-top: 2px;
+.mg-tl-number {
   font-family: var(--mg-mono);
   color: var(--mg-muted);
+  opacity: 0.8;
 }
 
-.mg-tl-sub {
-  flex: 0 1 auto;
+.mg-tl-pill {
+  padding: 0 var(--mg-space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--mg-radius-pill);
+  font-size: 0.85em;
+  line-height: 1.5;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* The trailing cluster sits right-aligned beside the model; when it does not fit it drops to its own line, and when
-   that line is still too narrow it wraps between figures instead of being cut or scrolling sideways. */
-.mg-tl-sub-end {
-  margin-left: auto;
   max-width: 100%;
-  min-width: 0;
-  text-align: right;
   overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
 }
 
-.mg-tl-sep {
-  opacity: 0.6;
+.mg-tl-pill--ok { color: var(--mg-ok); }
+.mg-tl-pill--warn { color: var(--mg-warn); }
+.mg-tl-pill--error { color: var(--mg-error); }
+.mg-tl-pill--info { color: var(--mg-info); }
+.mg-tl-pill--muted { color: var(--mg-muted); }
+
+.mg-tl-pill--soft {
+  background: color-mix(in srgb, currentColor 15%, transparent);
 }
 
-/* The Progress header totals: the times above the usage cluster, both right-aligned. */
-.mg-tl-totals {
+.mg-tl-chevron {
+  display: inline-flex;
+  color: var(--mg-muted);
+}
+
+.mg-tl-item--open .mg-tl-chevron {
+  transform: rotate(180deg);
+}
+
+.mg-tl-relation {
+  color: var(--mg-muted);
+  overflow-wrap: anywhere;
+}
+
+.mg-tl-summary {
+  color: var(--mg-muted);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.mg-tl-item--open .mg-tl-summary {
+  display: block;
+  overflow: visible;
+}
+
+.mg-tl-duration {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: stretch;
+  min-width: 48px;
+  color: var(--mg-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mg-tl-duration-text {
+  min-height: 20px;
+  line-height: 20px;
+  text-align: right;
+}
+
+.mg-tl-bar {
+  display: block;
+  width: 100%;
+  height: 3px;
+  margin-top: 2px;
+  border-radius: var(--mg-radius-pill);
+  background: color-mix(in srgb, var(--mg-muted) 25%, transparent);
+  overflow: hidden;
+}
+
+.mg-tl-bar-fill {
+  display: block;
+  height: 100%;
+  width: calc(var(--mg-tl-ratio, 0) * 100%);
+  background: var(--mg-muted);
+}
+
+.mg-tl-detail {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-column: 2 / -1;
+  gap: 2px var(--mg-space-3);
+  margin: 2px 0 var(--mg-space-1);
+  padding: 0;
+  user-select: text;
+}
+
+.mg-tl-detail[hidden] {
+  display: none;
+}
+
+.mg-tl-detail dt {
   color: var(--mg-muted);
 }
 
-.mg-tl-note {
-  margin: 2px 0 0;
-  color: var(--mg-muted);
+.mg-tl-detail dd {
+  margin: 0;
   overflow-wrap: anywhere;
 }
 
-.mg-tl-item--info .mg-tl-main {
+.mg-tl-item--info .mg-tl-name {
   font-weight: 600;
 }
 
-.mg-tl-item--muted .mg-tl-main {
+.mg-tl-item--muted .mg-tl-name {
   color: var(--mg-muted);
+}
+
+/* A part of the Progress header with a tooltip gets a dotted underline. */
+.mg-tl-tipped {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
 }
 
 /* Item card: one bordered item across every page. The head is one row: an optional index badge or leading icon, the

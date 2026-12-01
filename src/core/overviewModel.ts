@@ -1,6 +1,8 @@
 import type { EventEntry } from './eventTail';
 import type { ExecutionEntry } from './executions';
+import type { HandoffSummary } from './handoffDocument';
 import type { HumanInputFact } from './humanInput';
+import { manifestRole } from './manifest';
 import type { MarkdownBlock } from './markdownBlocks';
 import { type OverviewActions,overviewActions } from './overviewActions';
 import type { QuestionEntry } from './questions';
@@ -61,8 +63,12 @@ export interface OverviewInput extends ResultsInput {
   plan: SessionStagePlan;
   /** `metrics.json` executions when the file is readable; the host passes none otherwise. */
   metrics?: readonly ExecutionView[];
-  /** `metrics.json` `totals.wall_seconds`: the elapsed time of the session. */
-  wallSeconds?: number | null;
+  /** `metrics.json` `totals.active_seconds`: the session's active time. */
+  activeSeconds?: number | null;
+  /** The handoff summary of each execution; the host passes none when unreadable. */
+  summaries?: ReadonlyMap<string, HandoffSummary>;
+  /** The answered-question count by asking execution. */
+  answers?: ReadonlyMap<string, number>;
   /** The human input each execution opened with; the host reads it for any session state. */
   inputs?: ReadonlyMap<string, HumanInputFact>;
   /** Already-read recent events; the host passes none unless the session is Running. */
@@ -103,8 +109,11 @@ export function buildOverviewModel(input: OverviewInput): OverviewModel {
       runningStageIds: [],
       latestExecutionId: snapshot.status?.latest_execution_id ?? null,
       metrics: input.metrics,
-      wallSeconds: input.wallSeconds,
+      activeSeconds: input.activeSeconds,
       inputs: input.inputs,
+      summaries: input.summaries,
+      answers: input.answers,
+      sessionRole: manifestRole(snapshot.manifest),
     }),
     activity: summary.isRunning ? buildActivity(input.events) : { visible: false },
     actions: overviewActions(snapshot, summary.latestExecution),
