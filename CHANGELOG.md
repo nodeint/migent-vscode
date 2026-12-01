@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Overview Progress block is a compact timeline. Each attempt shows its state, stage, result and duration, and a
+  click expands the role, model, cost, answers and reply. The header shows the attempts, total run time and cost, with
+  the active time and any missing cost data in tooltips. A resumed failed attempt shows `retry of`.
 - Require Migent CLI 0.12.0 or newer; the contracts pin and the fixture CLI now model 0.12.0. Upgrade the CLI to keep
   running workflows and controlling sessions.
 - The workflow form's stage question setting now has three choices: Default (the key is not written), Ask a human and

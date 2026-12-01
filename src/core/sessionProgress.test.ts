@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { type ExecutionEntry, listExecutions } from './executions';
+import type { HandoffSummary } from './handoffDocument';
 import type { ExecutionView, UsageView } from './sessionMetricsModel';
 import { buildProgress, type SessionProgress, type StageProgressRow } from './sessionProgress';
 import { executionEntry, type ExecutionFixture } from './testHelpers';
@@ -12,7 +13,7 @@ const fixture = (name: string): string =>
   path.join(process.cwd(), 'src', 'core', 'fixtures', 'sessions', name);
 
 function plan(stages: string[]): SessionStagePlan {
-  return { kind: 'ok', stages };
+  return { kind: 'ok', stages: stages.map((id) => ({ id, role: null })) };
 }
 
 function execution(
@@ -243,58 +244,157 @@ describe('attempt facts', () => {
     ...extra,
   });
 
-  it('carries model, effort, blocker and start time from the execution, and no figures without metrics.json', () => {
-    const plain = (extra: Partial<ExecutionFixture>): ExecutionEntry =>
-      execution('0001-plan--attempt-01', 'plan', 1, 'blocked', null, extra);
+  it('carries model, effort, summary and start time from the execution, and no figures without metrics.json', () => {
     const progress = buildProgress({
-      executions: [plain({ model: 'claude-sonnet-5-5', effort: 'medium', blocker: 'needs a token', error: 'verify failed: red', createdAt: '2026-11-01T10:00:00Z' })],
+      executions: [execution('0001-plan--attempt-01', 'plan', 1, 'blocked', null, { model: 'claude-sonnet-5-5', effort: 'medium', blocker: 'needs  a\ntoken', createdAt: '2026-11-01T10:00:00Z' })],
       plan: plan(['plan']),
       runningStageIds: [],
       latestExecutionId: null,
     });
     expect(stagesOf(progress)[0]?.history[0]).toMatchObject({
+      role: null,
       model: 'claude-sonnet-5-5',
       effort: 'medium',
-      blocker: 'needs a token',
-      error: 'verify failed: red',
+      summary: 'needs a token',
       createdAt: '2026-11-01T10:00:00Z',
       wallSeconds: null,
-      usage: null,
-      resumes: null,
+      costUsd: null,
+      retryOf: null,
       reason: null,
       asked: false,
+      answerCount: null,
+      reply: null,
     });
   });
 
   const usageOf = (extra: Partial<UsageView>): UsageView => ({ ...usage(null, null), ...extra });
 
-  it('takes duration and each usage field from metrics, uncombined, and names the resumed attempt', () => {
-    const executions = [
-      execution('0001-plan--attempt-01', 'plan', 1, 'completed'),
-      execution('0002-plan--attempt-02', 'plan', 2, 'completed'),
-    ];
-    const metrics = [
-      measured('0001-plan--attempt-01', {
-        wallSeconds: 62,
-        usage: usageOf({
-          inputTokens: 10, outputTokens: 5, reasoningTokens: 2, cacheReadTokens: 7, cacheWriteTokens: 0, costUsd: 0.5,
-        }),
-      }),
-      measured('0002-plan--attempt-02', { wallSeconds: 220, usage: usage(null, 7), resumesExecutionId: '0001-plan--attempt-01' }),
-    ];
-    const rows = stagesOf(buildProgress({ executions, plan: plan(['plan', 'review']), runningStageIds: [], latestExecutionId: null, metrics }));
-    const [first, second] = rows[0]?.history ?? [];
-    expect(first).toMatchObject({
-      wallSeconds: 62,
-      usage: {
-        inputTokens: 10, outputTokens: 5, reasoningTokens: 2, cacheReadTokens: 7, cacheWriteTokens: 0, costUsd: 0.5,
-      },
-      resumes: null,
-    });
-    expect(second).toMatchObject({ wallSeconds: 220, usage: usage(null, 7), resumes: { stage: 'plan', attempt: 1 } });
-    // A stage that never ran has no attempts.
+  it('takes duration and cost from metrics', () => {
+    const rows = stagesOf(buildProgress({
+      executions: [execution('0001-plan--attempt-01', 'plan', 1, 'completed')],
+      plan: plan(['plan', 'review']),
+      runningStageIds: [],
+      latestExecutionId: null,
+      metrics: [measured('0001-plan--attempt-01', { wallSeconds: 62, usage: usageOf({ inputTokens: 10, costUsd: 0.5 }) })],
+    }));
+    expect(rows[0]?.history[0]).toMatchObject({ wallSeconds: 62, costUsd: 0.5 });
     expect(rows[1]?.history).toEqual([]);
-    expect(first).not.toHaveProperty('tokens');
+  });
+
+  describe('summary', () => {
+    const summaryOf = (extra: Partial<ExecutionFixture>, handoff?: HandoffSummary) => stagesOf(buildProgress({
+      executions: [execution('0001-plan--attempt-01', 'plan', 1, 'failed', null, extra)],
+      plan: plan(['plan']),
+      runningStageIds: [],
+      latestExecutionId: null,
+      summaries: handoff === undefined ? undefined : new Map([['0001-plan--attempt-01', handoff]]),
+    }))[0]?.history[0]?.summary;
+
+    it('prefers the handoff summary, then the blocker, then the error, else null', () => {
+      expect(summaryOf({ blocker: 'b', error: 'e' }, { summary: ' done\n well ', blocker: null })).toBe('done well');
+      expect(summaryOf({ blocker: 'b', error: 'e' })).toBe('b');
+      expect(summaryOf({ error: 'e  x' }, { summary: null, blocker: 'from handoff' })).toBe('from handoff');
+      expect(summaryOf({ error: 'e  x' })).toBe('e x');
+      expect(summaryOf({})).toBeNull();
+    });
+  });
+
+  describe('role', () => {
+    const roleOf = (stageRole: string | null, metricsRole: string | null, withMetrics = true) =>
+      stagesOf(buildProgress({
+      executions: [execution('0001-plan--attempt-01', 'plan', 1, 'running')],
+      plan: { kind: 'ok', stages: [{ id: 'plan', role: stageRole }] },
+      runningStageIds: [],
+      latestExecutionId: null,
+      metrics: withMetrics ? [measured('0001-plan--attempt-01', { role: metricsRole })] : undefined,
+    }))[0]?.history[0]?.role;
+
+    it('prefers the stage role over metrics, falls back to metrics, and shows a running attempt without metrics', () => {
+      expect(roleOf('planner', 'other')).toBe('planner');
+      expect(roleOf(null, 'other')).toBe('other');
+      expect(roleOf('planner', null, false)).toBe('planner');
+      expect(roleOf(null, null, false)).toBeNull();
+    });
+
+    it('uses the session role for execution rows, then metrics', () => {
+      const run = (sessionRole: string | null) => {
+        const progress = buildProgress({
+          executions: [execution('0001-developer--attempt-01', 'developer', 1, 'completed')],
+          plan: { kind: 'missing' },
+          runningStageIds: [],
+          latestExecutionId: null,
+          sessionRole,
+          metrics: [measured('0001-developer--attempt-01', { role: 'metric-role' })],
+        });
+        return progress.kind === 'executions' ? progress.rows[0]?.role : undefined;
+      };
+      expect(run('developer')).toBe('developer');
+      expect(run(null)).toBe('metric-role');
+    });
+  });
+
+  describe('answer count', () => {
+    const asked = (answers: Map<string, number>) => stagesOf(buildProgress({
+      executions: [
+        execution('0001-plan--attempt-01', 'plan', 1, 'completed', null, { outcomeStatus: 'question' }),
+        execution('0002-plan--attempt-02', 'plan', 2, 'completed', null, { turnKind: 'answers' }),
+      ],
+      plan: plan(['plan']),
+      runningStageIds: [],
+      latestExecutionId: null,
+      answers,
+    }))[0]?.history.map((attempt) => attempt.answerCount);
+
+    it('lands on the asking attempt only, and is null without a recorded answer', () => {
+      expect(asked(new Map([['0001-plan--attempt-01', 7]]))).toEqual([7, null]);
+      expect(asked(new Map([['0002-plan--attempt-02', 7]]))).toEqual([null, null]);
+      expect(asked(new Map())).toEqual([null, null]);
+    });
+  });
+
+  describe('retry', () => {
+    const first = '0001-plan--attempt-01';
+    const second = (
+      firstEntry: ExecutionEntry,
+      extra: Partial<ExecutionFixture>,
+      options: { resumes?: string | null; metricsResumes?: string | null; metrics?: boolean; routedFrom?: string } = {},
+    ) => {
+      const base = execution('0002-plan--attempt-02', 'plan', 2, 'running', null, extra);
+      if (options.resumes !== undefined) base.execution.resumes_execution_id = options.resumes;
+      const metrics = options.metrics === false ? undefined : [measured('0002-plan--attempt-02', {
+        resumesExecutionId: options.metricsResumes ?? null,
+        routedFrom: options.routedFrom ?? null,
+      })];
+      const progress = buildProgress({
+        executions: [firstEntry, base],
+        plan: plan(['plan']),
+        runningStageIds: [],
+        latestExecutionId: null,
+        metrics,
+      });
+      return stagesOf(progress)[0]?.history[1];
+    };
+    const ended = (status: string, outcomeStatus: string | null = null) =>
+      execution(first, 'plan', 1, status, null, { outcomeStatus });
+
+    it('names the resumed attempt for each retry-eligible terminal state', () => {
+      for (const entry of [ended('failed'), ended('stopped'), ended('cancelled'), ended('completed', 'blocked')]) {
+        expect(second(entry, {}, { resumes: first })?.retryOf).toEqual({ stage: 'plan', attempt: 1 });
+      }
+    });
+
+    it('prefers execution metadata, falls back to metrics, and works for a running retry without metrics', () => {
+      expect(second(ended('failed'), {}, { resumes: first, metrics: false })?.retryOf).not.toBeNull();
+      expect(second(ended('failed'), {}, { metricsResumes: first })?.retryOf).not.toBeNull();
+      expect(second(ended('failed'), {}, { resumes: '0009-gone--attempt-01', metricsResumes: first })?.retryOf).toBeNull();
+    });
+
+    it('is null for an unresolved id, a completed source, and any answer or routed continuation', () => {
+      expect(second(ended('failed'), {}, { resumes: '0009-gone--attempt-01' })?.retryOf).toBeNull();
+      expect(second(ended('completed'), { turnKind: 'continue' }, { resumes: first })).toMatchObject({ retryOf: null, reason: null });
+      expect(second(ended('failed'), { turnKind: 'answers' }, { resumes: first })).toMatchObject({ retryOf: null, reason: { kind: 'answer' } });
+      expect(second(ended('failed'), { turnKind: 'continue' }, { resumes: first, routedFrom: first })).toMatchObject({ retryOf: null, reason: { kind: 'routed' } });
+    });
   });
 
   it('gives an execution that metrics.json does not list no duration and no usage', () => {
@@ -305,7 +405,7 @@ describe('attempt facts', () => {
       latestExecutionId: null,
       metrics: [],
     });
-    expect(stagesOf(progress)[0]?.history[0]).toMatchObject({ wallSeconds: null, usage: null });
+    expect(stagesOf(progress)[0]?.history[0]).toMatchObject({ wallSeconds: null, costUsd: null });
   });
 
   it('does not name an attempt that is not in the session', () => {
@@ -316,7 +416,7 @@ describe('attempt facts', () => {
       latestExecutionId: null,
       metrics: [measured('0001-plan--attempt-01', { resumesExecutionId: '0009-gone--attempt-01', routedFrom: '0008-gone--attempt-01' })],
     });
-    expect(stagesOf(progress)[0]?.history[0]).toMatchObject({ resumes: null, reason: null });
+    expect(stagesOf(progress)[0]?.history[0]).toMatchObject({ retryOf: null, reason: null });
   });
 
   describe('why an attempt ran', () => {
@@ -373,25 +473,30 @@ describe('attempt facts', () => {
   });
 
   it('gives each attempt the human input it opened with, and none to the others', () => {
-    const inputs = new Map([['0002-plan--attempt-02', { kind: 'reply' as const, text: 'go on', origin: 'cut_off' as const }]]);
+    const inputs = new Map([
+      ['0002-plan--attempt-02', { kind: 'reply' as const, text: 'go  on', origin: 'cut_off' as const }],
+      ['0003-plan--attempt-03', { kind: 'answers' as const, text: '{"a":1}', origin: 'human' as const }],
+    ]);
     const progress = buildProgress({
       executions: [
         execution('0001-plan--attempt-01', 'plan', 1, 'cancelled'),
         execution('0002-plan--attempt-02', 'plan', 2, 'completed'),
+        execution('0003-plan--attempt-03', 'plan', 3, 'completed'),
       ],
       plan: plan(['plan']),
       runningStageIds: [],
       latestExecutionId: null,
       inputs,
     });
-    expect(stagesOf(progress)[0]?.history.map((attempt) => attempt.input)).toEqual([
+    expect(stagesOf(progress)[0]?.history.map((attempt) => attempt.reply)).toEqual([
       null,
-      { kind: 'reply', text: 'go on', origin: 'cut_off' },
+      { text: 'go on', origin: 'cut_off' },
+      null,
     ]);
   });
 
   describe('totals', () => {
-    const run = (metrics?: ExecutionView[], wallSeconds?: number | null) => buildProgress({
+    const run = (metrics?: ExecutionView[], activeSeconds?: number | null) => buildProgress({
       executions: [
         execution('0001-plan--attempt-01', 'plan', 1, 'completed'),
         execution('0002-plan--attempt-02', 'plan', 2, 'completed'),
@@ -400,54 +505,53 @@ describe('attempt facts', () => {
       runningStageIds: [],
       latestExecutionId: null,
       metrics,
-      wallSeconds,
+      activeSeconds,
     });
     const totalsOf = (progress: SessionProgress) => (progress.kind === 'empty' ? null : progress.totals);
 
-    it('adds up each field over the attempts, active time from the attempts and wall time from metrics totals', () => {
+    it('sums attempt time and cost, and keeps session active time apart', () => {
       const progress = run([
-        measured('0001-plan--attempt-01', { wallSeconds: 60, usage: usageOf({ inputTokens: 1, outputTokens: 2, cacheReadTokens: 10, costUsd: 0.25 }) }),
-        measured('0002-plan--attempt-02', { wallSeconds: 40, usage: usageOf({ inputTokens: 3, cacheReadTokens: 5, cacheWriteTokens: 0, costUsd: 0.5 }) }),
+        measured('0001-plan--attempt-01', { wallSeconds: 60, usage: usageOf({ costUsd: 0.25 }) }),
+        measured('0002-plan--attempt-02', { wallSeconds: 40, usage: usageOf({ costUsd: 0.5 }) }),
       ], 500);
       expect(totalsOf(progress)).toEqual({
-        activeSeconds: 100,
-        wallSeconds: 500,
-        usage: usageOf({ inputTokens: 4, outputTokens: 2, cacheReadTokens: 15, cacheWriteTokens: 0, costUsd: 0.75 }),
-        costMissing: 0,
+        attempts: 2, runSeconds: 100, activeSeconds: 500,
+        costUsd: 0.75,
+        costMissing: 0
       });
     });
 
-    it('counts the attempts without a cost, and leaves a field no attempt reports null', () => {
+    it('counts attempts without a cost and leaves unreported figures null', () => {
       const progress = run([
         measured('0001-plan--attempt-01', { usage: usageOf({ costUsd: 1 }) }),
         measured('0002-plan--attempt-02', { usage: usageOf({ inputTokens: 3 }) }),
       ]);
       expect(totalsOf(progress)).toEqual({
-        activeSeconds: null,
-        wallSeconds: null,
-        usage: usageOf({ inputTokens: 3, costUsd: 1 }),
-        costMissing: 1,
+        attempts: 2, runSeconds: null, activeSeconds: null,
+        costUsd: 1,
+        costMissing: 1
       });
     });
 
-    it('counts an attempt that has no metrics entry as missing its cost', () => {
-      const progress = run([measured('0001-plan--attempt-01', { usage: usageOf({ costUsd: 1 }) })]);
-      expect(totalsOf(progress)).toMatchObject({ usage: usageOf({ costUsd: 1 }), costMissing: 1 });
+    it('counts an attempt without a metrics entry as missing its cost, and has no figures without metrics', () => {
+      expect(totalsOf(run([measured('0001-plan--attempt-01', { usage: usageOf({ costUsd: 1 }) })]))).toMatchObject({ costUsd: 1, costMissing: 1 });
+      expect(totalsOf(run())).toEqual({
+        attempts: 2, runSeconds: null, activeSeconds: null,
+        costUsd: null,
+        costMissing: 2
+      });
     });
 
-    it('has no usage without metrics, and the same totals for role-session rows', () => {
-      expect(totalsOf(run())).toEqual({ activeSeconds: null, wallSeconds: null, usage: null, costMissing: 2 });
+    it('uses the same totals for role-session rows', () => {
       const roles = buildProgress({
         executions: [execution('0001-developer--attempt-01', 'developer', 1, 'completed')],
         plan: { kind: 'missing' },
         runningStageIds: [],
         latestExecutionId: null,
         metrics: [measured('0001-developer--attempt-01', { wallSeconds: 5, usage: usageOf({ costUsd: 2 }) })],
-        wallSeconds: 9,
+        activeSeconds: 9,
       });
-      expect(totalsOf(roles)).toEqual({
-        activeSeconds: 5, wallSeconds: 9, usage: usageOf({ costUsd: 2 }), costMissing: 0,
-      });
+      expect(totalsOf(roles)).toEqual({ attempts: 1, runSeconds: 5, activeSeconds: 9, costUsd: 2, costMissing: 0 });
     });
   });
 
@@ -459,7 +563,7 @@ describe('attempt facts', () => {
       latestExecutionId: null,
       metrics: [measured('0001-developer--attempt-01', { wallSeconds: 5, usage: usage(1, 2) })],
     });
-    expect(progress.kind === 'executions' ? progress.rows[0] : null).toMatchObject({ model: 'm', effort: 'high', wallSeconds: 5, usage: usage(1, 2) });
+    expect(progress.kind === 'executions' ? progress.rows[0] : null).toMatchObject({ model: 'm', effort: 'high', wallSeconds: 5, costUsd: null });
   });
 });
 });

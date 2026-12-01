@@ -766,110 +766,136 @@
 
   // ---------- timeline ----------
 
+  // Expanded rows of every timeline, kept in memory by `options.key` so a model repost does not collapse them.
+  const timelineOpen = new Set();
+  let timelineRowCount = 0;
+
   /**
-   * A vertical timeline: a list whose items hang on a rail, each with a status dot, no frame of its own. Parts compose
-   * under the root as `timeline.item`, `timeline.marker`, `timeline.head`, `timeline.sub` and `timeline.note`; the kit
-   * owns the rail, dot, spacing and typography of each slot, the page owns the content. `items` are `timeline.item`
-   * nodes.
+   * A vertical timeline: an ordered list whose rows hang on a rail. `items` are `timeline.item` nodes. The kit owns the
+   * rail, dot, pill, duration bar, summary clamp, detail grid and expand state; the page owns every word.
    */
   function timeline(items) {
-    const list = el('ul', null, 'mg-tl');
+    const list = el('ol', null, 'mg-tl');
     for (const item of items || []) list.append(item);
     return list;
   }
 
+  function timelineDot(dot) {
+    const node = el('span', null, 'mg-tl-dot mg-tl-dot--' + dot.tone + ' mg-tl-dot--' + (dot.shape || 'solid'));
+    if (dot.tip) node.setAttribute('data-tip', dot.tip);
+    if (dot.label) node.append(el('span', dot.label, 'mg-visually-hidden'));
+    return node;
+  }
+
+  function timelinePill(pill) {
+    const node = el('span', pill.text, 'mg-tl-pill mg-tl-pill--' + pill.tone + (pill.variant ? ' mg-tl-pill--' + pill.variant : ''));
+    if (pill.tip) node.setAttribute('data-tip', pill.tip);
+    return node;
+  }
+
+  function timelineDuration(duration) {
+    const node = el('span', null, 'mg-tl-duration');
+    node.append(el('span', duration ? duration.text : '—', 'mg-tl-duration-text'));
+    if (duration && typeof duration.ratio === 'number') {
+      const bar = el('span', null, 'mg-tl-bar');
+      const fill = el('span', null, 'mg-tl-bar-fill');
+      // CSSOM, not a style attribute: the page policy has no inline style.
+      fill.style.setProperty('--mg-tl-ratio', String(Math.max(0, Math.min(1, duration.ratio))));
+      bar.append(fill);
+      node.append(bar);
+    }
+    return node;
+  }
+
+  /** Inline text with a tooltip and a dotted underline that marks it; without `tip` it is plain text. */
+  timeline.tipped = function tipped(label, tip) {
+    const node = el('span', label);
+    if (tip) {
+      node.setAttribute('data-tip', tip);
+      node.className = 'mg-tl-tipped';
+    }
+    return node;
+  };
+
   /**
-   * One entry: `options.marker` (a `timeline.marker`), `options.tone` (`info` marks the current entry, `muted` one that
-   * has not happened) and `children`, any nodes (nulls are skipped), stacked beside the marker.
+   * One row. `options`:
+   * - `dot`: `{ tone, shape: 'solid' | 'hollow' | 'dashed', tip?, label? }`; `label` is the state name for assistive technology.
+   * - `name`, `number`, `pill` (`{ text, tone, variant?: 'soft', tip? }` or null), `relation`, `summary` (strings; empty ones
+   *   are left out) and `duration` (`{ text, ratio? }` or null, which draws a placeholder).
+   * - `tone`: `info` marks the current row, `muted` one that has not run.
+   * - `detail`: `[{ label, value }]`. With `key` and `detail` the row is one native `<button>` that toggles the linked
+   *   detail list sibling (`aria-expanded`, `aria-controls`); without them the row is static.
+   * - `label` (a short accessible name for the button: stage, number, state and duration) and `stateDetail` (a state
+   *   name the pill does not say). The relation, summary and state detail describe the button instead of naming it.
    */
-  timeline.item = function item(options, children) {
+  timeline.item = function item(options) {
     const settings = options || {};
-    const node = el('li', null, 'mg-tl-item' + (settings.tone ? ' mg-tl-item--' + settings.tone : ''));
-    const marker = settings.marker || el('span', null, 'mg-tl-marker');
-    node.append(marker);
-    const body = el('div', null, 'mg-tl-body');
-    for (const child of children || []) if (child) body.append(child);
-    node.append(body);
-    return node;
-  };
+    const baseClass = 'mg-tl-item' + (settings.tone ? ' mg-tl-item--' + settings.tone : '');
+    const detail = (settings.detail || []).filter((pair) => pair && pair.value);
+    const toggles = settings.key !== undefined && settings.key !== null && detail.length > 0;
+    const node = el('li', null, baseClass);
+    const row = el(toggles ? 'button' : 'div', null, 'mg-tl-row');
+    if (toggles) row.type = 'button';
+    timelineRowCount += 1;
+    const base = 'mg-tl-' + timelineRowCount;
+    const described = [];
 
-  /** The dot: a compact `statusIndicator` for `state`; `options.tip` replaces its tooltip (the name stays for readers). */
-  timeline.marker = function marker(state, options) {
-    const node = el('span', null, 'mg-tl-marker');
-    const dot = statusIndicator({ ...state, compact: true });
-    if (options && options.tip) dot.setAttribute('data-tip', options.tip);
-    node.append(dot);
-    return node;
-  };
-
-  /** The main line: `main` (strings or nodes) wraps on the left, `meta` (nodes) stays together on the right. */
-  timeline.head = function head(main, meta) {
-    const node = el('div', null, 'mg-tl-head');
-    const left = el('span', null, 'mg-tl-main');
-    for (const part of main || []) if (part) left.append(typeof part === 'string' ? el('span', part) : part);
-    node.append(left);
-    const right = (meta || []).filter(Boolean);
-    if (right.length > 0) {
-      const end = el('span', null, 'mg-tl-meta');
-      for (const part of right) end.append(typeof part === 'string' ? el('span', part) : part);
-      node.append(end);
+    row.append(timelineDot(settings.dot));
+    const main = el('span', null, 'mg-tl-main');
+    const head = el('span', null, 'mg-tl-head');
+    head.append(el('span', settings.name, 'mg-tl-name'));
+    if (settings.number) head.append(el('span', settings.number, 'mg-tl-number'));
+    if (settings.pill) head.append(timelinePill(settings.pill));
+    if (toggles) {
+      const chevron = el('span', null, 'mg-tl-chevron');
+      chevron.append(icon('chevron-right'));
+      head.append(chevron);
     }
-    return node;
-  };
-
-  /**
-   * The quiet line under the head: `parts` (strings or nodes; empty ones dropped) joined by a dot on the left, cut with an
-   * ellipsis, and `end` (a node, optional) right-aligned. On a narrow panel `end` drops to its own line. Null when
-   * both are empty. The line has no tooltip of its own.
-   */
-  timeline.sub = function sub(parts, end) {
-    const kept = (parts || []).filter((part) => (typeof part === 'string' ? part !== '' : Boolean(part)));
-    if (kept.length === 0 && !end) return null;
-    const node = el('div', null, 'mg-tl-subline');
-    if (kept.length > 0) {
-      const left = el('span', null, 'mg-tl-sub');
-      kept.forEach((part, index) => {
-        if (index > 0) left.append(el('span', ' · '));
-        left.append(typeof part === 'string' ? el('span', part) : part);
-      });
-      node.append(left);
+    main.append(head);
+    if (toggles && settings.stateDetail) {
+      const state = el('span', settings.stateDetail, 'mg-visually-hidden');
+      state.id = base + '-state';
+      described.push(state.id);
+      main.append(state);
     }
-    if (end) {
-      end.classList.add('mg-tl-sub-end');
-      node.append(end);
+    if (settings.relation) {
+      const relation = el('span', settings.relation, 'mg-tl-relation');
+      relation.id = base + '-relation';
+      described.push(relation.id);
+      main.append(relation);
     }
+    if (settings.summary) {
+      const summary = el('span', settings.summary, 'mg-tl-summary');
+      summary.id = base + '-summary';
+      described.push(summary.id);
+      main.append(summary);
+    }
+    row.append(main, timelineDuration(settings.duration));
+    if (toggles) {
+      if (settings.label) row.setAttribute('aria-label', settings.label);
+      if (described.length > 0) row.setAttribute('aria-describedby', described.join(' '));
+    }
+    node.append(row);
+    if (!toggles) return node;
+
+    const list = el('dl', null, 'mg-tl-detail');
+    list.id = base + '-detail';
+    for (const pair of detail) list.append(el('dt', pair.label), el('dd', pair.value));
+    row.setAttribute('aria-controls', list.id);
+    const paint = () => {
+      const open = timelineOpen.has(settings.key);
+      row.setAttribute('aria-expanded', open ? 'true' : 'false');
+      list.hidden = !open;
+      node.className = baseClass + (open ? ' mg-tl-item--open' : '');
+    };
+    row.addEventListener('click', () => {
+      if (timelineOpen.has(settings.key)) timelineOpen.delete(settings.key);
+      else timelineOpen.add(settings.key);
+      paint();
+    });
+    paint();
+    node.append(list);
     return node;
-  };
-
-  /**
-   * A cluster of figures: `groups` is a list of lists of strings or nodes. Figures within a group are joined by a dot,
-   * groups by a bar; empty groups are dropped. Null when nothing is left. Pass it to `timeline.sub` or `timeline.totals`.
-   */
-  timeline.figures = function figures(groups) {
-    const node = el('span', null);
-    (groups || []).map((group) => (group || []).filter(Boolean)).filter((group) => group.length > 0)
-      .forEach((group, groupIndex) => {
-        if (groupIndex > 0) node.append(el('span', ' | ', 'mg-tl-sep'));
-        group.forEach((part, index) => {
-          if (index > 0) node.append(el('span', ' · ', 'mg-tl-sep'));
-          node.append(typeof part === 'string' ? el('span', part) : part);
-        });
-      });
-    return node.children.length === 0 ? null : node;
-  };
-
-  /** The right-aligned lines of figures for a section head's actions; `lines` are nodes, nulls are skipped. */
-  timeline.totals = function totals(lines) {
-    const kept = (lines || []).filter(Boolean);
-    if (kept.length === 0) return null;
-    const node = el('span', null, 'mg-tl-totals');
-    for (const line of kept) node.append(line);
-    return node;
-  };
-
-  /** A note under the entry (a blocker or an error); null when there is no text. */
-  timeline.note = function note(message) {
-    return message ? el('p', message, 'mg-tl-note') : null;
   };
 
   // ---------- sections ----------

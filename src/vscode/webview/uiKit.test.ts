@@ -22,6 +22,12 @@ class FakeElement {
   public id = '';
   public hidden = false;
   public handlers: Record<string, ((event?: unknown) => void)[]> = {};
+  public style: { values: Record<string, string>; setProperty: (name: string, value: string) => void } = {
+    values: {},
+    setProperty(name: string, value: string): void {
+      this.values[name] = value;
+    },
+  };
   private text = '';
 
   public constructor(public readonly tagName: string) {}
@@ -321,37 +327,121 @@ describe('UI kit builders', () => {
     expect(card.descendants().some((node) => node.tagName === 'BUTTON')).toBe(false);
   });
 
-  it('timeline composes as ui.timeline with item, marker, head, sub and note, and skips empty parts', () => {
-    const { ui } = load();
+  describe('timeline', () => {
+    type Item = (options: Record<string, unknown>) => FakeElement;
+    const kit = () => {
+      const { ui } = load();
+      const timeline = ui.timeline as unknown as ((items: FakeElement[]) => FakeElement) & { item: Item };
+      return timeline;
+    };
     const find = (root: FakeElement, name: string): FakeElement | undefined =>
       root.descendants().find((node) => node.className.split(' ').includes(name));
-    type Part = (...args: unknown[]) => FakeElement | null;
-    const timeline = ui.timeline as unknown as ((items: FakeElement[]) => FakeElement) & Record<string, Part>;
-    const item = timeline.item(
-      { marker: timeline.marker({ icon: 'pass', tone: 'ok', text: 'Completed' }, { tip: 'Completed · now' }), tone: 'info' },
-      [timeline.head(['plan', '#1'], ['1m 2s']), timeline.sub(['claude-opus-5-5', '', 'high']), timeline.note(null)],
-    ) as FakeElement;
-    const list = timeline([item]);
-    expect(list.tagName).toBe('UL');
-    expect(list.className).toBe('mg-tl');
-    expect(item.tagName).toBe('LI');
-    expect(item.className).toBe('mg-tl-item mg-tl-item--info');
-    const dot = find(item, 'mg-status');
-    expect(dot?.className).toBe('mg-status mg-status--ok mg-status--compact');
-    expect(dot?.attrs['data-tip']).toBe('Completed · now');
-    expect(dot && find(dot, 'mg-visually-hidden')?.textContent).toBe('Completed');
-    expect(find(item, 'mg-tl-main')?.textContent).toBe('plan#1');
-    expect(find(item, 'mg-tl-meta')?.textContent).toBe('1m 2s');
-    expect(find(item, 'mg-tl-sub')?.textContent).toBe('claude-opus-5-5 · high');
-    expect(find(item, 'mg-tl-note')).toBeUndefined();
-    expect(timeline.sub([])).toBeNull();
-    // The trailing cluster is right-aligned on the same line, and the line has no tooltip.
-    const withEnd = timeline.sub(['m'], timeline.figures([['1 in', '2 out'], [], ['3 cw']])) as FakeElement;
-    expect(find(withEnd, 'mg-tl-sub-end')?.textContent).toBe('1 in · 2 out | 3 cw');
-    expect(find(withEnd, 'mg-tl-sub')?.attrs['data-tip']).toBeUndefined();
-    expect(timeline.figures([[], [null]])).toBeNull();
-    expect(timeline.totals([null])).toBeNull();
-    expect(timeline.note('')).toBeNull();
+    const row = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+      key: 's:plan:1',
+      dot: { tone: 'ok', shape: 'solid', label: 'Completed', tip: 'Completed · now' },
+      name: 'plan',
+      number: '#1',
+      pill: { text: 'Approved', tone: 'ok' },
+      relation: '↳ after your answer',
+      summary: 'Done.',
+      duration: { text: '1m 2s', ratio: 0.5 },
+      detail: [{ label: 'Model', value: 'sonnet' }, { label: 'Role', value: null }],
+      ...extra,
+    });
+
+    it('builds an ordered list of rows with a dot, name, number, pill, relation, summary and duration bar', () => {
+      const timeline = kit();
+      const item = timeline.item(row({ tone: 'info' }));
+      const list = timeline([item]);
+      expect(list.tagName).toBe('OL');
+      expect(list.className).toBe('mg-tl');
+      expect(item.tagName).toBe('LI');
+      expect(item.className).toContain('mg-tl-item--info');
+      const dot = find(item, 'mg-tl-dot');
+      expect(dot?.className).toBe('mg-tl-dot mg-tl-dot--ok mg-tl-dot--solid');
+      expect(dot?.attrs['data-tip']).toBe('Completed · now');
+      expect(dot && find(dot, 'mg-visually-hidden')?.textContent).toBe('Completed');
+      expect(find(item, 'mg-tl-name')?.textContent).toBe('plan');
+      expect(find(item, 'mg-tl-number')?.textContent).toBe('#1');
+      expect(find(item, 'mg-tl-pill')?.className).toBe('mg-tl-pill mg-tl-pill--ok');
+      expect(find(item, 'mg-tl-relation')?.textContent).toBe('↳ after your answer');
+      expect(find(item, 'mg-tl-summary')?.textContent).toBe('Done.');
+      expect(find(item, 'mg-tl-duration-text')?.textContent).toBe('1m 2s');
+      expect(find(item, 'mg-tl-bar-fill')?.style.values['--mg-tl-ratio']).toBe('0.5');
+    });
+
+    it('leaves out an absent pill, relation, summary and number, and draws a placeholder without a duration', () => {
+      const item = kit().item(row({ pill: null, relation: null, summary: null, number: null, duration: null }));
+      for (const name of ['mg-tl-pill', 'mg-tl-relation', 'mg-tl-summary', 'mg-tl-number', 'mg-tl-bar']) {
+        expect(find(item, name)).toBeUndefined();
+      }
+      expect(find(item, 'mg-tl-duration-text')?.textContent).toBe('—');
+    });
+
+    it('toggles through one native button that holds the dot, main text and duration, linked to a sibling detail', () => {
+      const item = kit().item(row());
+      const [button, detail] = item.children;
+      expect(button.tagName).toBe('BUTTON');
+      expect(button.type).toBe('button');
+      expect(button.className).toBe('mg-tl-row');
+      expect(find(button, 'mg-tl-dot')).toBeDefined();
+      expect(find(button, 'mg-tl-name')).toBeDefined();
+      expect(find(button, 'mg-tl-duration')).toBeDefined();
+      expect(button.descendants().some((node) => node.tagName === 'DL')).toBe(false);
+      expect(detail.tagName).toBe('DL');
+      expect(button.getAttribute('aria-controls')).toBe(detail.id);
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(detail.hidden).toBe(true);
+      // A pair without a value is left out.
+      expect(detail.children.map((node) => node.textContent)).toEqual(['Model', 'sonnet']);
+
+      button.click();
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(detail.hidden).toBe(false);
+      expect(item.className).toContain('mg-tl-item--open');
+      button.click();
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(detail.hidden).toBe(true);
+    });
+
+    it('names the button from its label and describes it with the state detail, relation and summary', () => {
+      const [button] = kit().item(row({ label: 'plan #1, Approved, 1m 2s', stateDetail: 'Completed' })).children;
+      expect(button.getAttribute('aria-label')).toBe('plan #1, Approved, 1m 2s');
+      const described = (button.getAttribute('aria-describedby') ?? '').split(' ');
+      expect(described).toHaveLength(3);
+      const root = button.descendants();
+      const texts = described.map((id) => root.find((node) => node.id === id)?.textContent);
+      expect(texts).toEqual(['Completed', '↳ after your answer', 'Done.']);
+    });
+
+    it('sets no label or description on a button without them, and none on a static row', () => {
+      const [button] = kit().item(row({ summary: null, relation: null })).children;
+      expect(button.getAttribute('aria-label')).toBeNull();
+      expect(button.getAttribute('aria-describedby')).toBeNull();
+      const [plain] = kit().item(row({ key: undefined, label: 'x', summary: 'y' })).children;
+      expect(plain.getAttribute('aria-label')).toBeNull();
+      expect(plain.getAttribute('aria-describedby')).toBeNull();
+    });
+
+    it('keeps a row open across a rebuild with the same key, and isolates other keys', () => {
+      const timeline = kit();
+      timeline.item(row({ key: 'a' })).children[0].click();
+      const again = timeline.item(row({ key: 'a' }));
+      const other = timeline.item(row({ key: 'b' }));
+      expect(again.children[0].getAttribute('aria-expanded')).toBe('true');
+      expect(again.children[1].hidden).toBe(false);
+      expect(other.children[0].getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('draws a static row with no button, no detail and no chevron without a key or detail', () => {
+      const timeline = kit();
+      for (const extra of [{ key: undefined }, { detail: [] }]) {
+        const item = timeline.item(row(extra));
+        expect(item.descendants().some((node) => node.tagName === 'BUTTON' || node.tagName === 'DL')).toBe(false);
+        expect(find(item, 'mg-tl-chevron')).toBeUndefined();
+        expect(item.children[0].getAttribute('aria-expanded')).toBeNull();
+      }
+    });
   });
 
   it('itemCard link: one button holds everything, the chevron is last, and tools are ignored', () => {
@@ -626,6 +716,31 @@ describe('UI kit boundaries', () => {
       const found = [...source.matchAll(/\bmg-[a-z0-9-]+/g)].map((match) => match[0]);
       expect(found.filter((name) => !TEXT_UTILITIES.has(name)), file).toEqual([]);
     }
+  });
+
+  it('the timeline keeps a shared duration track with a minimum, wraps a long pill, and joins the dots with the rail', () => {
+    const css = readFileSync(path.join(media, 'shared/base.css'), 'utf8');
+    const rule = (selector: string): string => {
+      const start = css.indexOf(`\n${selector} {`);
+      expect(start, selector).toBeGreaterThan(-1);
+      return css.slice(start, css.indexOf('}', start));
+    };
+    // One shared duration track, never narrower than 48px, so every bar is the same share of the same width.
+    expect(rule('.mg-tl')).toContain('grid-template-columns: 20px minmax(0, 1fr) minmax(48px, max-content)');
+    expect(rule('.mg-tl-item')).toContain('grid-template-columns: subgrid');
+    expect(rule('.mg-tl-duration')).toContain('min-width: 48px');
+    // A decision is shown verbatim, so a long one wraps inside its track instead of widening the list.
+    const pill = rule('.mg-tl-pill');
+    expect(pill).not.toContain('nowrap');
+    expect(pill).toContain('max-width: 100%');
+    expect(pill).toContain('overflow-wrap: anywhere');
+    // A dot is 10px tall and starts 7px below its item (2px row padding, 5px margin): the rail runs from the bottom of
+    // one dot to the top of the next, one row gap (16px) plus 7px below this item.
+    expect(rule('.mg-tl-dot')).toContain('margin-top: 5px');
+    expect(rule('.mg-tl-row')).toContain('padding: 2px 4px 2px 0');
+    const rail = rule('.mg-tl-item:not(:last-child)::before');
+    expect(rail).toContain('top: 17px');
+    expect(rail).toContain('bottom: calc(-1 * (var(--mg-space-4) + 7px))');
   });
 
   it('a reference id or hash is a box the layout can cut, so the ellipsis applies in key-value rows too', () => {

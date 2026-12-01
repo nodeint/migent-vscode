@@ -54,55 +54,52 @@
       unknownExecution: 'unknown',
     },
 
-    /** The Progress block: one row per workflow stage, or per execution for a role session. */
+    /** The Progress block: one row per attempt of every workflow stage, or per execution for a role session. */
     progress: {
       title: 'Progress',
       note: 'Every attempt, in the order it ran.',
       roleNote: 'Executions of this role session.',
       empty: 'No stages or executions to list.',
-      attempt: (count) => 'attempt ' + count,
-      /** The short attempt number of a timeline entry. */
+      /** The short attempt number of a row. */
       attemptNumber: (count) => '#' + count,
-      /** The count in the section head. */
+      /** The header summary: attempts, run time and cost, each left out when unknown. */
       attempts: (count) => count + (count === 1 ? ' attempt' : ' attempts'),
-      /** Why an attempt ran; the labels follow the data (`turn_kind`, `routed_from`), never a guess. */
-      afterAnswer: '← after your answer',
-      reviseFrom: (stage, attempt) => '← revise from ' + stage + ' #' + attempt,
-      routedFrom: (stage, attempt) => '← routed from ' + stage + ' #' + attempt,
-      /** The human input an attempt opened with; a cut-off reply was written by Migent, not by a person. */
-      input: {
-        answers: (value) => (value ? 'Your answers: ' + value : 'Your answers'),
-        reply: (value) => (value ? 'Your reply: ' + value : 'Your reply'),
-        cutOff: (value) => (value ? 'Cut-off reply written by Migent: ' + value : 'Cut-off reply written by Migent'),
+      cost: (amount) => '$' + amount,
+      runTimeTip: 'Total run time of the attempts',
+      activeTip: (time) => 'Active ' + time,
+      costTip: (count) => 'Excludes ' + count + (count === 1 ? ' attempt' : ' attempts') + ' without cost data',
+      /** Why an attempt ran; the labels follow the data (`turn_kind`, `routed_from`, a resumed failed attempt). */
+      afterAnswer: '↳ after your answer',
+      reviseFrom: (stage, attempt) => '↳ revise from ' + stage + ' #' + attempt,
+      routedFrom: (stage, attempt) => '↳ routed from ' + stage + ' #' + attempt,
+      retryOf: (stage, attempt) => '↳ retry of ' + stage + ' #' + attempt,
+      /** The labels of the expanded detail. */
+      detail: {
+        role: 'Role',
+        model: 'Model',
+        cost: 'Cost',
+        answers: 'Answers',
+        reply: 'Reply',
+        cutOffReply: 'Cut-off reply written by Migent',
       },
-      /** The tooltip of the reason label, when `metrics.json` names the attempt this one resumed. */
-      resumes: (stage, attempt) => 'resumes ' + stage + ' #' + attempt,
-      /** The badge of an attempt that ended by asking a question. */
-      asked: 'asked',
-      /** The usage cluster: units, and the tooltips that explain the abbreviations. */
-      usage: {
-        input: (count) => count + ' in',
-        output: (count) => count + ' out',
-        cacheWrite: (count) => count + ' cw',
-        cacheRead: (count) => count + ' cr',
-        cost: (amount) => amount + '$',
-        costPartial: (amount) => amount + '$+',
-        noCost: 'no cost record',
-        cacheWriteTip: 'Cache write',
-        cacheReadTip: 'Cache read',
-        outputTip: 'Output',
-        outputTipReasoning: (count) => 'Output · ' + count + ' reasoning',
-        costMissingTip: (count) => count + (count === 1 ? ' attempt has' : ' attempts have') + ' no cost',
-      },
-      /** The section head: the time agents ran, and the elapsed time of the session. */
-      active: (time) => 'active ' + time,
-      wall: (time) => 'wall ' + time,
+      noValue: '—',
+      answers: (count) => count + (count === 1 ? ' answer' : ' answers'),
       /** The marker's tooltip: the state, then the absolute times that are known. */
       started: (time) => 'started ' + time,
       finished: (time) => 'finished ' + time,
-      /** The tooltip of a decision badge. */
-      decision: (decision) => 'decision ' + decision,
-      /** The state of a stage or execution row. */
+      /** The pill of a state, and the pill of a decision that has its own words. */
+      pill: {
+        asked: 'Asked',
+        paused: 'Paused',
+        running: 'Running',
+        failed: 'Failed',
+        blocked: 'Blocked',
+        unknown: 'Unknown',
+        revise: 'Revise',
+        approved: 'Approved',
+        'approved-with-comments': 'Approved with comments',
+      },
+      /** The state name for assistive technology and the tooltip of a dot. */
       state: {
         question: 'Asked a question',
         'not-run': 'Not run',

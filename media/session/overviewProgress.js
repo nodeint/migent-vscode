@@ -6,24 +6,8 @@
 
   const ui = window.MigentUi;
   const { el } = ui;
-  const header = window.MigentSessionHeader;
   const utils = window.MigentUtils;
   const text = window.MigentSessionOverviewCopy;
-
-  /** The shared state map, so a Progress row and the header badge agree. The state text is always visible. */
-  function statusOf(state) {
-    const base = header.sessionStates[state] || header.sessionStates.unknown;
-    return { ...base, text: text.progress.state[state] || state };
-  }
-
-  /** A decision as a status badge with a tone, never plain text. */
-  function decisionBadge(decision) {
-    const badge = ui.statusIndicator({ ...header.decisionTone(decision), text: decision });
-    badge.setAttribute('data-tip', text.progress.decision(decision));
-    return badge;
-  }
-
-  const tokenFormat = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
   function isNumber(value) {
     return typeof value === 'number' && Number.isFinite(value);
@@ -33,75 +17,52 @@
     return isNumber(seconds) ? utils.formatDuration(seconds * 1000) : null;
   }
 
-
-  function tipped(label, tip) {
-    const node = el('span', label);
-    if (tip) node.setAttribute('data-tip', tip);
-    return node;
+  function costText(amount) {
+    return isNumber(amount) ? text.progress.cost(amount.toFixed(2)) : null;
   }
 
-  function countText(count) {
-    return tokenFormat.format(count).replace('K', 'k');
+  const PLAIN_DOT = { tone: 'muted', shape: 'solid' };
+
+  /** The pill of a completed attempt's decision: two known labels, `revise`, else the decision text verbatim. */
+  function decisionLook(decision) {
+    if (decision === null || decision === undefined || decision === '') return { dot: { tone: 'ok', shape: 'solid' }, pill: null };
+    if (decision === 'revise') return { dot: { tone: 'warn', shape: 'solid' }, pill: { text: text.progress.pill.revise, tone: 'warn' } };
+    if (decision === 'approved') return { dot: { tone: 'ok', shape: 'solid' }, pill: { text: text.progress.pill.approved, tone: 'ok' } };
+    if (decision === 'approved-with-comments') {
+      return { dot: { tone: 'ok', shape: 'solid' }, pill: { text: text.progress.pill['approved-with-comments'], tone: 'ok' } };
+    }
+    return { dot: { tone: 'ok', shape: 'solid' }, pill: { text: String(decision), tone: 'muted' } };
   }
 
-  /** The token breakdown `X in · Y out · Z cw · N cr` of the fields that are known; null when none is. */
-  function tokensText(usage) {
-    const copy = text.progress.usage;
-    const parts = [
-      [usage.inputTokens, copy.input],
-      [usage.outputTokens, copy.output],
-      [usage.cacheWriteTokens, copy.cacheWrite],
-      [usage.cacheReadTokens, copy.cacheRead],
-    ].filter(([count]) => isNumber(count)).map(([count, label]) => label(countText(count)));
-    return parts.length === 0 ? null : parts.join(' · ');
-  }
+  /** The look of a state that has no decision: the dot, the pill (or null) and the state's name key. */
+  const STATE_LOOKS = {
+    running: { dot: { tone: 'info', shape: 'solid' }, pill: () => ({ text: text.progress.pill.running, tone: 'info' }) },
+    failed: { dot: { tone: 'error', shape: 'solid' }, pill: () => ({ text: text.progress.pill.failed, tone: 'error', variant: 'soft' }) },
+    blocked: { dot: { tone: 'error', shape: 'dashed' }, pill: () => ({ text: text.progress.pill.blocked, tone: 'error' }) },
+    stopped: { dot: PLAIN_DOT, pill: () => ({ text: text.progress.pill.paused, tone: 'muted', tip: text.progress.state.stopped }) },
+    cancelled: { dot: PLAIN_DOT, pill: () => ({ text: text.progress.pill.paused, tone: 'muted', tip: text.progress.state.cancelled }) },
+    skipped: { dot: PLAIN_DOT, pill: () => ({ text: text.progress.pill.unknown, tone: 'muted' }) },
+  };
 
   /**
-   * Null without metrics. The cost, `M$`, or "no cost record" when the metrics have none; the tooltip carries the token breakdown.
-   * `options.costMissing` is the attempts without a cost: a positive value makes it `M$+` and adds a line to the tip.
+   * The dot, the pill and the state name of an attempt (the approved state table). The shape plus the pill text carry
+   * the state, never color alone. An asked attempt wins over its run state.
    */
-  function usageNode(usage, options) {
-    if (!usage) return null;
-    const copy = text.progress.usage;
-    const cost = usage ? usage.costUsd : null;
-    const costMissing = (options && options.costMissing) || 0;
-    const hasCost = isNumber(cost);
-    const label = !hasCost ? copy.noCost
-      : costMissing > 0 ? copy.costPartial(cost.toFixed(2)) : copy.cost(cost.toFixed(2));
-    const tips = [tokensText(usage), hasCost && costMissing > 0 ? copy.costMissingTip(costMissing) : null]
-      .filter(Boolean);
-    return tipped(label, tips.length > 0 ? tips.join('; ') : null);
+  function appearance(entry) {
+    if (entry.asked) {
+      return { state: 'question', dot: { tone: 'warn', shape: 'hollow' }, pill: { text: text.progress.pill.asked, tone: 'warn' } };
+    }
+    if (entry.state === 'completed') return { state: 'completed', ...decisionLook(entry.decision) };
+    if (Object.prototype.hasOwnProperty.call(STATE_LOOKS, entry.state)) {
+      const look = STATE_LOOKS[entry.state];
+      return { state: entry.state, dot: look.dot, pill: look.pill() };
+    }
+    return { state: 'unknown', dot: PLAIN_DOT, pill: { text: text.progress.pill.unknown, tone: 'muted' } };
   }
 
-  /** The reason label as plain text, or null when the data does not say why the attempt ran. */
-  function reasonText(reason) {
-    if (!reason) return null;
-    if (reason.kind === 'answer') return text.progress.afterAnswer;
-    if (reason.kind === 'revise') return text.progress.reviseFrom(reason.from.stage, reason.from.attempt);
-    return text.progress.routedFrom(reason.from.stage, reason.from.attempt);
-  }
-
-  /** The label of why the attempt ran. `resumes` is only its tooltip, so without a label there is none. */
-  function reasonNode(entry) {
-    const label = reasonText(entry.reason);
-    if (label === null) return null;
-    const node = el('span', label, 'mg-muted');
-    if (entry.resumes) node.setAttribute('data-tip', text.progress.resumes(entry.resumes.stage, entry.resumes.attempt));
-    return node;
-  }
-
-  /** The human input the attempt opened with as a note, or null when none is recorded. */
-  function inputText(input) {
-    if (!input) return null;
-    const copy = text.progress.input;
-    const value = input.text ? input.text.replace(/\s+/g, ' ').trim() : '';
-    if (input.kind === 'answers') return copy.answers(value);
-    return input.origin === 'cut_off' ? copy.cutOff(value) : copy.reply(value);
-  }
-
-  /** The marker tooltip: the state name and the absolute times; the state name also reaches assistive technology. */
-  function markerTip(status, entry) {
-    const parts = [status.text];
+  /** The dot tooltip: the state name and the absolute times; the state name also reaches assistive technology. */
+  function dotTip(name, entry) {
+    const parts = [name];
     const started = entry.createdAt ? utils.describeTime(entry.createdAt) : null;
     const finished = entry.completedAt ? utils.describeTime(entry.completedAt) : null;
     if (started !== null) parts.push(text.progress.started(started.title));
@@ -109,46 +70,79 @@
     return parts.join(' · ');
   }
 
-  /** An attempt that ended by asking shows the question state instead of its run state. */
-  function markerStatus(entry) {
-    return entry.asked ? statusOf('question') : statusOf(entry.state);
+  /** One relation line: after an answer, revise, routed, else retry; never more than one. */
+  function relationText(entry) {
+    const reason = entry.reason;
+    if (reason) {
+      if (reason.kind === 'answer') return text.progress.afterAnswer;
+      if (reason.kind === 'revise') return text.progress.reviseFrom(reason.from.stage, reason.from.attempt);
+      return text.progress.routedFrom(reason.from.stage, reason.from.attempt);
+    }
+    return entry.retryOf ? text.progress.retryOf(entry.retryOf.stage, entry.retryOf.attempt) : null;
   }
 
-  function askedBadge() {
-    return ui.statusIndicator({ ...header.sessionStates.question, text: text.progress.asked });
+  /** The expanded detail: Role, Model, Cost, Answers (asking attempt) and Reply. */
+  function detailPairs(entry) {
+    const model = [entry.model, entry.effort].filter(Boolean).join(' · ');
+    const pairs = [
+      { label: text.progress.detail.role, value: entry.role || null },
+      { label: text.progress.detail.model, value: model || text.progress.noValue },
+      { label: text.progress.detail.cost, value: costText(entry.costUsd) || text.progress.noValue },
+    ];
+    if (isNumber(entry.answerCount) && entry.answerCount >= 1) {
+      pairs.push({ label: text.progress.detail.answers, value: text.progress.answers(entry.answerCount) });
+    }
+    if (entry.reply) {
+      const label = entry.reply.origin === 'cut_off' ? text.progress.detail.cutOffReply : text.progress.detail.reply;
+      pairs.push({ label, value: entry.reply.text || text.progress.noValue });
+    }
+    return pairs;
   }
 
-  /**
-   * One ran attempt as a timeline entry: the dot (state), the stage with its number, decision, asked badge and
-   * reason, the duration, then the model and effort with the usage, and a blocker when there is one.
-   */
-  function attemptItem(entry, name, tone) {
-    const status = markerStatus(entry);
-    const main = [name, text.progress.attemptNumber(entry.attempt)];
-    if (entry.decision !== null && entry.decision !== undefined) main.push(decisionBadge(entry.decision));
-    if (entry.asked) main.push(askedBadge());
-    main.push(reasonNode(entry));
-    const usage = entry.usage || null;
-    return ui.timeline.item({ marker: ui.timeline.marker(status, { tip: markerTip(status, entry) }), tone }, [
-      ui.timeline.head(main, [durationText(entry.wallSeconds)]),
-      ui.timeline.sub([entry.model, entry.effort, usageNode(usage)]),
-      ui.timeline.note(inputText(entry.input)),
-      ui.timeline.note(entry.blocker),
-      ui.timeline.note(entry.error),
-    ]);
+  /** One ran attempt as a row. `scale` is the longest duration of the rows, so a bar is a share of it. */
+  function attemptItem(entry, name, tone, scale, key) {
+    const look = appearance(entry);
+    const stateName = text.progress.state[look.state];
+    const seconds = isNumber(entry.wallSeconds) ? entry.wallSeconds : null;
+    const duration = seconds === null ? null : durationText(seconds);
+    const number = text.progress.attemptNumber(entry.attempt);
+    const stateText = look.pill ? look.pill.text : stateName;
+    return ui.timeline.item({
+      key,
+      tone,
+      label: [name + ' ' + number, stateText, duration].filter(Boolean).join(', '),
+      stateDetail: look.pill && look.pill.text !== stateName ? stateName : null,
+      dot: { ...look.dot, label: stateName, tip: dotTip(stateName, entry) },
+      name,
+      number,
+      pill: look.pill,
+      relation: relationText(entry),
+      summary: entry.summary,
+      duration: seconds === null ? null : { text: duration, ratio: scale > 0 ? seconds / scale : 0 },
+      detail: detailPairs(entry),
+    });
   }
 
-  /** A stage that never ran: an empty dot and muted text. */
+  /** A stage that never ran, or only skipped: a static muted row with an empty dot. */
   function notRunItem(row) {
-    const status = statusOf(row.state);
-    return ui.timeline.item({ marker: ui.timeline.marker(status), tone: 'muted' }, [ui.timeline.head([row.id])]);
+    const stateName = row.state === 'skipped' ? text.progress.state.skipped : text.progress.state['not-run'];
+    return ui.timeline.item({
+      tone: 'muted',
+      dot: { tone: 'muted', shape: 'hollow', label: stateName, tip: stateName },
+      name: row.id,
+      duration: null,
+    });
+  }
+
+  function longest(entries) {
+    return entries.reduce((max, entry) => (isNumber(entry.wallSeconds) && entry.wallSeconds > max ? entry.wallSeconds : max), 0);
   }
 
   /**
    * The attempts in the order they ran (by execution order), then the stages that never ran in workflow order. The
-   * current stage tones its latest attempt. Returns the entries and the attempts they show.
+   * current stage tones its latest attempt. Returns the rows and the attempts they show.
    */
-  function stageItems(rows) {
+  function stageItems(rows, sessionId) {
     const ran = [];
     const notRun = [];
     for (const row of rows) {
@@ -160,32 +154,46 @@
       row.history.forEach((entry, index) => ran.push({
         order: entry.order,
         entry,
-        item: attemptItem(entry, row.id, row.isCurrent && index === last ? 'info' : undefined),
+        stage: row.id,
+        tone: row.isCurrent && index === last ? 'info' : undefined,
       }));
     }
     ran.sort((left, right) => left.order - right.order);
-    return { items: [...ran.map((one) => one.item), ...notRun], attempts: ran.map((one) => one.entry) };
+    const scale = longest(ran.map((one) => one.entry));
+    return {
+      items: [
+        ...ran.map((one) => attemptItem(one.entry, one.stage, one.tone, scale, sessionId + ':' + one.entry.executionId)),
+        ...notRun,
+      ],
+      attempts: ran.length,
+    };
   }
 
-  function executionItems(rows) {
+  function executionItems(rows, sessionId) {
+    const scale = longest(rows);
     return {
-      items: rows.map((row) => attemptItem(row, row.stage || row.executionId, row.isCurrent ? 'info' : undefined)),
-      attempts: rows,
+      items: rows.map((row) => attemptItem(row, row.stage || row.executionId, row.isCurrent ? 'info' : undefined, scale, sessionId + ':' + row.executionId)),
+      attempts: rows.length,
     };
   }
 
   /**
-   * The section note: `active` (the sum of the attempt durations), `wall` (the session's elapsed time) and the summed
-   * cost, joined by a dot. Each part is left out when unknown; null when nothing is known.
+   * The section note `N attempts · <run time> · $<cost>`. Each part is left out when unknown; the time's tooltip adds the
+   * session's active time and the cost's names the attempts without cost data. Null when nothing is known.
    */
-  function totalsNode(totals) {
+  function headerNode(totals) {
     const parts = [];
-    const active = durationText(totals.activeSeconds);
-    const wall = durationText(totals.wallSeconds);
-    if (active !== null) parts.push(el('span', text.progress.active(active)));
-    if (wall !== null) parts.push(el('span', text.progress.wall(wall)));
-    const usage = usageNode(totals.usage, { costMissing: totals.costMissing });
-    if (usage) parts.push(usage);
+    if (totals.attempts >= 1) parts.push(el('span', text.progress.attempts(totals.attempts)));
+    const run = durationText(totals.runSeconds);
+    if (run !== null) {
+      const active = durationText(totals.activeSeconds);
+      const tip = active === null ? text.progress.runTimeTip : text.progress.runTimeTip + ' · ' + text.progress.activeTip(active);
+      parts.push(ui.timeline.tipped(run, tip));
+    }
+    const cost = costText(totals.costUsd);
+    if (cost !== null) {
+      parts.push(ui.timeline.tipped(cost, totals.costMissing > 0 ? text.progress.costTip(totals.costMissing) : null));
+    }
     if (parts.length === 0) return null;
     const node = el('span');
     parts.forEach((part, index) => {
@@ -203,12 +211,12 @@
         children: [ui.empty(text.progress.empty)],
       });
     }
-    const built = progress.kind === 'stages' ? stageItems(progress.rows) : executionItems(progress.rows);
+    const sessionId = model.sessionId || '';
+    const built = progress.kind === 'stages' ? stageItems(progress.rows, sessionId) : executionItems(progress.rows, sessionId);
     const children = built.items.length === 0 ? [ui.empty(text.progress.empty)] : [ui.timeline(built.items)];
-    const totals = totalsNode(progress.totals || {});
+    const totals = headerNode(progress.totals || {});
     return ui.section(text.progress.title, {
       note: totals || (progress.kind === 'stages' ? text.progress.note : text.progress.roleNote),
-      count: built.attempts.length >= 1 ? text.progress.attempts(built.attempts.length) : undefined,
       children,
     });
   }

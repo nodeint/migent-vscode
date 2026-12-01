@@ -103,7 +103,7 @@ describe('buildOverviewModel', () => {
     expect(model.progress).toEqual({
       kind: 'executions',
       rows: [],
-      totals: { activeSeconds: null, wallSeconds: null, usage: null, costMissing: 0 },
+      totals: { attempts: 0, runSeconds: null, activeSeconds: null, costUsd: null, costMissing: 0 },
     });
     expect(model.activity).toEqual({ visible: false });
     expect(model.actions).toEqual({ primary: null, secondary: [] });
@@ -127,7 +127,7 @@ describe('buildOverviewModel', () => {
     const model = buildOverviewModel(sourceInput({
       snapshots: [runningSnapshot()],
       executions: [execution('0001-draft--attempt-01', 'draft', 'running')],
-      plan: { kind: 'ok', stages: ['draft', 'review'] },
+      plan: { kind: 'ok', stages: [{ id: 'draft', role: null }, { id: 'review', role: null }] },
       events: recentEvents(7),
     }));
 

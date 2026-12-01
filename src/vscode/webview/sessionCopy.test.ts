@@ -10,12 +10,12 @@ const media = path.join(__dirname, '../../../media');
 
 /** Each Session script, the copy file it reads as `text`, and the global that file defines. */
 const PAIRS = [
-  { script: 'session', copy: 'sessionCopy', global: 'MigentSessionCopy' },
-  { script: 'overview', copy: 'overviewCopy', global: 'MigentSessionOverviewCopy' },
-  { script: 'results', copy: 'resultsCopy', global: 'MigentSessionResultsCopy' },
-  { script: 'metrics', copy: 'metricsCopy', global: 'MigentSessionMetricsCopy' },
-  { script: 'workflow', copy: 'sessionWorkflowCopy', global: 'MigentSessionWorkflowCopy' },
-  { script: 'questions', copy: 'questionsCopy', global: 'MigentSessionQuestionsCopy' },
+  { script: ['session'], copy: 'sessionCopy', global: 'MigentSessionCopy' },
+  { script: ['overview', 'overviewProgress'], copy: 'overviewCopy', global: 'MigentSessionOverviewCopy' },
+  { script: ['results'], copy: 'resultsCopy', global: 'MigentSessionResultsCopy' },
+  { script: ['metrics'], copy: 'metricsCopy', global: 'MigentSessionMetricsCopy' },
+  { script: ['workflow'], copy: 'sessionWorkflowCopy', global: 'MigentSessionWorkflowCopy' },
+  { script: ['questions'], copy: 'questionsCopy', global: 'MigentSessionQuestionsCopy' },
 ];
 
 function load(file: string, global: string): { [key: string]: Node } {
@@ -49,7 +49,7 @@ describe.each(PAIRS)('session copy $copy', ({ script, copy, global }) => {
   const text = load(`session/${copy}.js`, global);
 
   it(`only uses a key that exists in ${copy}.js`, () => {
-    const source = readFileSync(path.join(media, `session/${script}.js`), 'utf8');
+    const source = script.map((name) => readFileSync(path.join(media, `session/${name}.js`), 'utf8')).join('\n');
     const used = [...source.matchAll(/(?<![\w.])text\.([A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)/g)].map((match) => match[1].split('.'));
 
     expect(used.length).toBeGreaterThan(0);
@@ -69,5 +69,22 @@ describe.each(PAIRS)('session copy $copy', ({ script, copy, global }) => {
       }
     };
     walk(text, 'text');
+  });
+});
+
+describe('Progress copy lookups', () => {
+  const text = load('session/overviewCopy.js', 'MigentSessionOverviewCopy');
+  const progress = text.progress as { [key: string]: { [key: string]: Node } };
+
+  it('names every progress state and each pill the renderer looks up by value', () => {
+    const states = ['question', 'not-run', 'running', 'blocked', 'failed', 'stopped', 'cancelled', 'completed', 'skipped', 'unknown'];
+    for (const state of states) expect(typeof progress.state[state], `state.${state}`).toBe('string');
+    const pills = ['asked', 'paused', 'running', 'failed', 'blocked', 'unknown', 'revise', 'approved', 'approved-with-comments'];
+    for (const pill of pills) expect(typeof progress.pill[pill], `pill.${pill}`).toBe('string');
+  });
+
+  it('never looks a pill up by decision text, which is free-form', () => {
+    const source = readFileSync(path.join(media, 'session/overviewProgress.js'), 'utf8');
+    expect(source).not.toMatch(/text\.progress\.pill\[(?!')/);
   });
 });
