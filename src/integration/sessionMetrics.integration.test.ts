@@ -15,6 +15,7 @@ import {
   createProject,
   type Env,
   migentPath,
+  RECENT_CREATED_AT,
   removeMigent,
   repoRoot,
   runScenarios,
@@ -97,6 +98,9 @@ async function metricsProject(env: Env, options: { isMetricsKept: boolean }): Pr
   fs.cpSync(fixtureDir(), migentPath(env.root, 'sessions', SESSION), { recursive: true });
   if (!options.isMetricsKept) fs.rmSync(sessionFile(env, 'plugins'), { recursive: true });
   write(sessionFile(env, 'task.md'), 'a task\n');
+  // The fixture's creation date must stay inside the Sessions view's window.
+  const manifestPath = sessionFile(env, 'manifest.yaml');
+  fs.writeFileSync(manifestPath, fs.readFileSync(manifestPath, 'utf8').replace(/^created_at:.*$/m, `created_at: ${RECENT_CREATED_AT}`));
   const project = await createProject(env);
   await waitFor('session loaded', () => project.store.snapshot(SESSION) !== undefined);
 }

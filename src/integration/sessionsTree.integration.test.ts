@@ -201,17 +201,17 @@ const scenarios: Scenario[] = [
     name: 'Recent sessions are grouped by creation date at the top level and keep session commands',
     async run(env) {
       const now = new Date();
-      for (const [id, days] of [['today', 0], ['yesterday', 1], ['older', 31]] as const) {
+      for (const [id, days] of [['today', 0], ['yesterday', 1], ['month', 10]] as const) {
         const created = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 12).toISOString();
         write(migentPath(env.root, 'sessions', id, 'manifest.yaml'), manifest(id, '').replace(RECENT_CREATED_AT, created));
         write(migentPath(env.root, 'sessions', id, 'status.json'), status('completed'));
       }
-      await waitForSessions(env, ['today', 'yesterday', 'older']);
+      await waitForSessions(env, ['today', 'yesterday', 'month']);
       assert.ok(!children(env).some((node) => node.kind === 'group' && node.group === 'recent'), 'no Recent heading');
       const periods = children(env).filter((node) => node.kind === 'recentPeriod');
-      assert.deepEqual(labelsOf(env, periods), ['Today', 'Yesterday', 'Older']);
+      assert.deepEqual(labelsOf(env, periods), ['Today', 'Yesterday', 'Previous 30 days']);
       assert.deepEqual(periods.map((period) => children(env, period).map((node) => node.kind === 'session' && node.sessionId)), [
-        ['today'], ['yesterday'], ['older'],
+        ['today'], ['yesterday'], ['month'],
       ]);
       const session = sessionNode(env, 'today');
       assert.equal(itemOf(env, session).command?.command, 'migent.session.open');
