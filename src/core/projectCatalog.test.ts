@@ -148,4 +148,37 @@ describe('ProjectCatalog', () => {
       catalog.reloadConfig();
     })).toEqual([{ project: root, kind: 'config' }]);
   });
+
+  it('refreshes the autotitle fact when only config.local.yaml changes its plugins', () => {
+    const root = project();
+    writeFileSync(path.join(root, '.migent', 'config.yaml'), 'schema_version: 1\nplugins:\n  autotitle: {}\n');
+    const catalog = new ProjectCatalog(root);
+    expect(catalog.autotitleEnabled()).toBeNull();
+    catalog.load();
+    expect(catalog.autotitleEnabled()).toBe(true);
+    writeFileSync(path.join(root, '.migent', 'config.local.yaml'), 'plugins:\n  autotitle:\n    enabled: false\n');
+    expect(observe(catalog, () => {
+      catalog.reloadConfig();
+    })).toEqual([{ project: root, kind: 'config' }]);
+    expect(catalog.autotitleEnabled()).toBe(false);
+  });
+
+  it('refreshes the autotitle fact when the local config goes from missing to unreadable and back', () => {
+    const root = project();
+    writeFileSync(path.join(root, '.migent', 'config.yaml'), 'schema_version: 1\nplugins:\n  autotitle: {}\n');
+    const catalog = new ProjectCatalog(root);
+    catalog.load();
+    expect(catalog.autotitleEnabled()).toBe(true);
+    const local = path.join(root, '.migent', 'config.local.yaml');
+    mkdirSync(local);
+    expect(observe(catalog, () => {
+      catalog.reloadConfig();
+    })).toEqual([{ project: root, kind: 'config' }]);
+    expect(catalog.autotitleEnabled()).toBeNull();
+    rmSync(local, { recursive: true });
+    expect(observe(catalog, () => {
+      catalog.reloadConfig();
+    })).toEqual([{ project: root, kind: 'config' }]);
+    expect(catalog.autotitleEnabled()).toBe(true);
+  });
 });

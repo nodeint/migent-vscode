@@ -57,10 +57,11 @@ export function askTask(title: string, value = ''): Promise<TaskInput | undefine
 }
 
 /** Input Box for the title of a prepared session; undefined when cancelled. */
-export async function askTitle(title: string, value?: string): Promise<string | undefined> {
+/** `hasAutotitleNote` adds that the typed title is kept and autotitle does not run for a prepared session. */
+export async function askTitle(title: string, value?: string, hasAutotitleNote = false): Promise<string | undefined> {
   const entered = await vscode.window.showInputBox({
     title,
-    prompt: text('prompts.sessionTitle'),
+    prompt: text(hasAutotitleNote ? 'prompts.sessionTitleAutotitle' : 'prompts.sessionTitle'),
     ...(value === undefined ? {} : { value }),
     validateInput: (input) => (input.trim().length === 0 ? text('prompts.enterTitle') : undefined),
   });

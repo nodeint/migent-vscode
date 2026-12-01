@@ -96,9 +96,13 @@
       },
       agentName: { label: 'Agent name', hint: 'An agent from config.yaml.' },
       ask: {
-        label: 'Ask',
-        hint: 'Ask a human before the stage runs.',
-        options: { none: 'No questions', human: 'Ask a human' },
+        label: 'Questions',
+        hint: 'Whether the stage may ask a human a question. Needs a role.',
+        roleHint: {
+          none: 'Omitted: the CLI default applies. Since CLI 0.12.0 a role stage may ask a human.',
+        },
+        noRoleHint: 'A stage without a role cannot ask questions.',
+        options: { none: 'Default (not written)', human: 'Ask a human', never: 'Never ask' },
       },
       maxRevisions: { label: 'Max revisions', hint: 'Only valid when a decision routes back to this stage.' },
     },

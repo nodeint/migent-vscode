@@ -51,7 +51,7 @@ interface ChoiceItem extends vscode.QuickPickItem {
 /** The prompts of the flow, shared with New session; replaceable so a test can answer them. */
 export interface NextStepUi {
   askTask: (title: string, value: string) => Thenable<TaskInput | undefined>;
-  askTitle: (title: string, value: string) => Thenable<string | undefined>;
+  askTitle: (title: string, value: string, hasAutotitleNote: boolean) => Thenable<string | undefined>;
   pick: (items: ChoiceItem[], options: vscode.QuickPickOptions) => Thenable<ChoiceItem | undefined>;
 }
 
@@ -155,7 +155,12 @@ export class NextStepFlow {
   /** Prepare: a title; `task.md` starts from the remembered or suggested task. */
   async #askPrepare(identity: NextStepIdentity, suggested: string): Promise<void> {
     const task = this.rememberedTask(identity) ?? suggested;
-    const title = await this.ui.askTitle(`${text('prompts.prepare')} ${identity.workflow}`, titleOf(task, text('prompts.nextStepFallbackTitle')));
+    const hasNote = this.#registry.project(identity.project)?.catalog.autotitleEnabled() === true;
+    const title = await this.ui.askTitle(
+      `${text('prompts.prepare')} ${identity.workflow}`,
+      titleOf(task, text('prompts.nextStepFallbackTitle')),
+      hasNote,
+    );
     if (title === undefined) return;
     await this.launch(identity, 'prepare', { task, title });
   }
