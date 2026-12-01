@@ -315,14 +315,14 @@ export function buildProgress(input: ProgressInput): SessionProgress {
   }
 
   const runningStageIds = new Set(input.runningStageIds);
-  const planned = new Set(input.plan.stages);
+  const planned = new Set(input.plan.stages.map((stage) => stage.id));
   const extraStages: string[] = [];
   for (const execution of executions) {
     const stage = execution.execution.stage_id;
     if (stage === '' || planned.has(stage) || extraStages.includes(stage)) continue;
     extraStages.push(stage);
   }
-  const rows = [...input.plan.stages, ...extraStages].map((id) =>
+  const rows = [...input.plan.stages.map((stage) => stage.id), ...extraStages].map((id) =>
     stageRow(id, { facts, executions, runningStageIds, running }));
   return { kind: 'stages', rows, totals: totalsOf(rows.flatMap((row) => row.history), wallSeconds) };
 }

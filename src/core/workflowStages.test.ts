@@ -32,7 +32,7 @@ describe('readSessionStagePlan', () => {
       frozenWorkflowPath(root, SESSION),
       ['stages:', '  - id: plan', '  - id: implement', '  - title: no id', '  - 42', "  - id: ''"].join('\n'),
     );
-    expect(readSessionStagePlan(root, SESSION)).toEqual({ kind: 'ok', stages: ['plan', 'implement'] });
+    expect(readSessionStagePlan(root, SESSION)).toEqual({ kind: 'ok', stages: [{ id: 'plan', role: null }, { id: 'implement', role: null }] });
   });
 
   it('reads stages from the frozen wrapper as well as a top-level draft', () => {
@@ -41,20 +41,41 @@ describe('readSessionStagePlan', () => {
       frozenWorkflowPath(root, SESSION),
       ['source_sha256: abc', 'workflow:', '  id: plan', '  stages:', '    - id: draft', '    - id: review'].join('\n'),
     );
-    expect(readSessionStagePlan(root, SESSION)).toEqual({ kind: 'ok', stages: ['draft', 'review'] });
+    expect(readSessionStagePlan(root, SESSION)).toEqual({ kind: 'ok', stages: [{ id: 'draft', role: null }, { id: 'review', role: null }] });
   });
 
   it('prefers the frozen workflow over the draft', () => {
     const root = project();
     write(frozenWorkflowPath(root, SESSION), 'stages:\n  - id: frozen\n');
     write(workflowDraftPath(root, SESSION), 'stages:\n  - id: draft\n');
-    expect(readSessionStagePlan(root, SESSION)).toEqual({ kind: 'ok', stages: ['frozen'] });
+    expect(readSessionStagePlan(root, SESSION)).toEqual({ kind: 'ok', stages: [{ id: 'frozen', role: null }] });
   });
 
   it('falls back to the draft when the frozen copy is missing', () => {
     const root = project();
     write(workflowDraftPath(root, SESSION), 'stages:\n  - id: build\n  - id: verify\n');
-    expect(readSessionStagePlan(root, SESSION)).toEqual({ kind: 'ok', stages: ['build', 'verify'] });
+    expect(readSessionStagePlan(root, SESSION)).toEqual({ kind: 'ok', stages: [{ id: 'build', role: null }, { id: 'verify', role: null }] });
+  });
+
+  it('reads roles from frozen and draft stages and gives null for a missing or non-string role', () => {
+    const root = project();
+    write(
+      frozenWorkflowPath(root, SESSION),
+      ['stages:', '  - id: a', '    role: developer', '  - id: b', '  - id: c', '    role: 7', '  - id: d', "    role: ''", '  - id: e', "    role: '   '"].join('\n'),
+    );
+    expect(readSessionStagePlan(root, SESSION)).toEqual({
+      kind: 'ok',
+      stages: [
+        { id: 'a', role: 'developer' },
+        { id: 'b', role: null },
+        { id: 'c', role: null },
+        { id: 'd', role: null },
+        { id: 'e', role: null },
+      ],
+    });
+    const other = project();
+    write(workflowDraftPath(other, SESSION), 'stages:\n  - id: a\n    role: reviewer\n');
+    expect(readSessionStagePlan(other, SESSION)).toEqual({ kind: 'ok', stages: [{ id: 'a', role: 'reviewer' }] });
   });
 
   it('reports a workflow without stages as an empty plan', () => {

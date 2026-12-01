@@ -12,7 +12,7 @@ const fixture = (name: string): string =>
   path.join(process.cwd(), 'src', 'core', 'fixtures', 'sessions', name);
 
 function plan(stages: string[]): SessionStagePlan {
-  return { kind: 'ok', stages };
+  return { kind: 'ok', stages: stages.map((id) => ({ id, role: null })) };
 }
 
 function execution(

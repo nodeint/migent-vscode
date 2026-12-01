@@ -127,7 +127,7 @@ describe('buildOverviewModel', () => {
     const model = buildOverviewModel(sourceInput({
       snapshots: [runningSnapshot()],
       executions: [execution('0001-draft--attempt-01', 'draft', 'running')],
-      plan: { kind: 'ok', stages: ['draft', 'review'] },
+      plan: { kind: 'ok', stages: [{ id: 'draft', role: null }, { id: 'review', role: null }] },
       events: recentEvents(7),
     }));
 
