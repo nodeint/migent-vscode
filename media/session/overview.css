@@ -166,3 +166,114 @@ button.ov-step-row:hover .ov-step-row-title {
   flex: none;
   color: var(--mg-muted);
 }
+
+/* Upstream: one framed card. The parent session is the head row (a link while it opens), then the handed-over files,
+   each row a lead icon, its kind over its path, and a state chip at the end. */
+.ov-up {
+  background: var(--mg-surface);
+  border: 1px solid var(--mg-border);
+  border-radius: var(--mg-radius);
+  overflow: clip;
+}
+
+.ov-up--warn {
+  border-left: 3px solid var(--mg-warn);
+}
+
+.ov-up-row,
+.ov-up-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--mg-space-3);
+  padding: var(--mg-space-2) var(--mg-space-3);
+  min-height: var(--mg-btn-height);
+}
+
+.ov-up-row + .ov-up-row {
+  border-top: 1px solid var(--mg-border);
+}
+
+.ov-up-row--parent {
+  display: block;
+  padding: 0;
+  background: var(--mg-surface-2);
+}
+
+.ov-up-link {
+  font: inherit;
+  width: 100%;
+  color: var(--mg-fg);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.ov-up-link:hover {
+  background: var(--mg-hover);
+}
+
+.ov-up-icon {
+  display: inline-flex;
+  color: var(--mg-muted);
+}
+
+/* The action word of the link row: link-colored, so it reads as the thing to click. */
+.ov-up-afford {
+  color: var(--mg-link);
+}
+
+.ov-up-link:hover .ov-up-afford {
+  text-decoration: underline;
+}
+
+.ov-up-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ov-up-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-up-sub,
+.ov-up-kind {
+  color: var(--mg-muted);
+  font-size: 0.85em;
+}
+
+.ov-up-group {
+  padding: var(--mg-space-2) var(--mg-space-3) var(--mg-space-1);
+  border-top: 1px solid var(--mg-border);
+  font-size: 0.75em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ov-up-path {
+  font: inherit;
+  font-family: var(--mg-mono);
+  align-self: flex-start;
+  padding: 0;
+  color: var(--mg-link);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.ov-up-path:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.ov-up-path:disabled {
+  color: var(--mg-muted);
+  cursor: default;
+}

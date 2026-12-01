@@ -42,7 +42,6 @@
         done: 'Nothing left to run.',
       },
       /** Shown when the state offers no action at all. */
-      noAction: 'No action is available.',
       /** The labels of the Status key-value grid. */
       labels: {
         blockedIn: 'Blocked in',
@@ -112,13 +111,6 @@
         skipped: 'Skipped',
         unknown: 'Unknown',
       },
-    },
-
-    /** The Latest activity block; the host shows it only while the session is Running. */
-    activity: {
-      title: 'Latest activity',
-      note: 'Newest events while the session runs.',
-      empty: 'No activity recorded yet.',
     },
 
     /** The label of an action the shared copy does not name. */

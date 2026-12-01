@@ -196,7 +196,6 @@ function pageModel(overrides: Record<string, unknown> = {}) {
       source: null,
       summary: summary(),
       progress: { kind: 'empty' },
-      activity: { visible: false },
       actions: { primary: null, secondary: [] },
       nextStep: null,
       digest: null,
@@ -269,26 +268,37 @@ function load() {
     sections().find((candidate) => candidate.querySelector('.mg-section-title')?.textContent === title);
   const statusButtons = (): FakeElement[] =>
     (sections()[0]?.descendants() ?? []).filter((node) => node.tagName === 'BUTTON' && node.className.startsWith('mg-btn'));
-  /** The source session's Details grid, which sits after the sections with no section of its own. */
-  const source = (): FakeElement | undefined =>
-    doc.root.descendants().find((node) => node.tagName === 'DETAILS' && node.className.includes('mg-details--ruled'));
+  /** The Upstream section, which sits after the other sections. */
+  const source = (): FakeElement | undefined => section('Upstream');
   return { doc, posted, deliver, sections, section, titles, statusButtons, source };
 }
 
 describe('Overview page', () => {
   it('draws Status first, then the results blocks in their fixed order', () => {
     const page = load();
-    page.deliver(pageModel());
+    page.deliver(pageModel({ nextStep: { kind: 'done' } }));
 
     expect(page.titles()).toEqual(['Status', 'Outputs', 'Progress']);
     expect(page.doc.root.descendants().filter((node) => node.classList.contains('mg-empty'))).toHaveLength(2);
   });
 
-  it('keeps Outputs on a Prepared session with no data and no Next steps, Child or From session frame', () => {
+  it('omits Status when it has no message, details or action', () => {
     const page = load();
-    page.deliver(pageModel({ summary: summary({ state: 'prepared' }), actions: { primary: 'start', secondary: ['openTask'] } }));
+    page.deliver(pageModel());
 
-    expect(page.titles()).toEqual(['Status', 'Outputs', 'Progress']);
+    expect(page.titles()).toEqual(['Outputs', 'Progress']);
+  });
+
+  it('hides Outputs and Next steps until the session is Completed', () => {
+    const page = load();
+    page.deliver(pageModel({
+      summary: summary({ state: 'prepared' }),
+      actions: { primary: 'start', secondary: ['openTask'] },
+      outputs: { rows: [outputRow('report.md')], directoryError: null },
+      next: { state: 'ok', detail: null, suggestions: [suggestion()], recommendations: NO_RECOMMENDATIONS },
+    }));
+
+    expect(page.titles()).toEqual(['Status', 'Progress']);
   });
 
   it('shows the Provider update, the stage only when supplied, one primary action and a framed Stop while Running', () => {
@@ -763,36 +773,6 @@ describe('Overview page', () => {
     expect(progress?.textContent).toContain('No stages or executions to list.');
     expect(progress?.querySelector('.mg-card-stack')).toBeNull();
   });
-  it('shows the five newest activity lines after Progress while Running', () => {
-    const page = load();
-    page.deliver(pageModel({
-      summary: summary({ state: 'running', isRunning: true }),
-      activity: { visible: true, lines: ['10:15:30 plan started', '10:15:31 draft started'] },
-    }));
-
-    expect(page.titles()).toEqual(['Status', 'Outputs', 'Progress', 'Latest activity']);
-    const activity = page.section('Latest activity');
-    expect(activity?.descendants().filter((node) => node.classList.contains('mg-mono')).map((node) => node.textContent)).toEqual([
-      '10:15:30 plan started',
-      '10:15:31 draft started',
-    ]);
-  });
-
-  it('renders no activity block for a non-Running session', () => {
-    const page = load();
-    page.deliver(pageModel({ activity: { visible: false } }));
-
-    expect(page.titles()).not.toContain('Latest activity');
-    expect(page.doc.root.descendants().some((node) => node.classList.contains('mg-mono') && node.textContent.includes('plan started'))).toBe(false);
-  });
-
-  it('shows one empty notice for a Running session with no recorded events', () => {
-    const page = load();
-    page.deliver(pageModel({ summary: summary({ state: 'running', isRunning: true }), activity: { visible: true, lines: [] } }));
-
-    const activity = page.section('Latest activity');
-    expect(activity?.textContent).toContain('No activity recorded yet.');
-  });
   const suggestion = (overrides: Record<string, unknown> = {}) => ({
     workflow: 'next-wf',
     task: 'Go',
@@ -833,11 +813,10 @@ describe('Overview page', () => {
     ...overrides,
   });
 
-  it('renders Status, Outputs, Next steps, Progress and Activity in that order, then the source Details with no section', () => {
+  it('renders Status, Outputs, Next steps and Progress in that order, then Upstream', () => {
     const page = load();
     page.deliver(pageModel({
-      summary: summary({ state: 'running', isRunning: true }),
-      activity: { visible: true, lines: ['10:15:30 plan started'] },
+      nextStep: { kind: 'run', workflow: 'next-wf' },
       outputs: { rows: [outputRow('report.md')], directoryError: null },
       next: { state: 'ok', detail: null, suggestions: [suggestion()], recommendations: NO_RECOMMENDATIONS },
       source: SOURCE_MODEL,
@@ -848,7 +827,7 @@ describe('Overview page', () => {
       'Outputs',
       'Next steps',
       'Progress',
-      'Latest activity',
+      'Upstream',
     ]);
     const stack = page.doc.root.descendants().find((node) => node.children.includes(page.sections()[0] as FakeElement));
     expect(stack?.children.at(-1)).toBe(page.source());
@@ -871,7 +850,7 @@ describe('Overview page', () => {
 
     it('renders right after Status, with links as titled spans and no markup', () => {
       const page = load();
-      page.deliver(pageModel({ digest: digest() }));
+      page.deliver(pageModel({ digest: digest(), nextStep: { kind: 'done' } }));
       expect(page.titles().slice(0, 2)).toEqual(['Status', 'Summary']);
       const node = page.section('Summary');
       const all = node?.descendants() ?? [];
@@ -1083,12 +1062,10 @@ describe('Overview page', () => {
     }
   });
 
-  it('draws no in-card badge or note, and only the fallback line when a state has no message, details or action', () => {
+  it('draws no in-card badge or note, and no Status when a state has no message, details or action', () => {
     const page = load();
     page.deliver(pageModel({ summary: summary({ state: 'cancelled' }) }));
-    const status = page.section('Status');
-    expect(status?.descendants().some((node) => node.classList.contains('mg-status'))).toBe(false);
-    expect(status?.textContent).toBe('StatusNo action is available.');
+    expect(page.section('Status')).toBeUndefined();
 
     const withAction = load();
     withAction.deliver(pageModel({ summary: summary({ state: 'stopped' }), actions: { primary: 'continue', secondary: [] } }));
@@ -1159,33 +1136,60 @@ describe('Overview page', () => {
     expect(section?.textContent?.split('Why').length).toBe(3);
   });
 
-  it('shows the source session as one open Details grid with no section: upstream and each file as links, no hash, source path or output', () => {
+  const cls = (node: FakeElement, name: string): boolean => node.classList.contains(name);
+
+  it('shows the source session as one Upstream card: the session row and each file with its path as a link and a Ready chip, no hash, source path or output', () => {
     const page = load();
     page.deliver(pageModel({ source: { ...SOURCE_MODEL, sessionId: '00000000-0000-4000-8000-0000000000b1' } }));
 
-    const details = page.source();
-    expect((details as unknown as { open: boolean }).open).toBe(true);
-    const labels = details?.descendants().filter((node) => node.tagName === 'DT').map((node) => node.textContent);
-    expect(labels).toEqual(['upstream', 'a.md']);
-    expect(details?.textContent).not.toContain('abc');
-    expect(details?.textContent).not.toContain('C:/x/a.md');
-    expect(details?.textContent).not.toContain('← output');
-    expect(details?.descendants().some((node) => node.attrs['aria-label']?.startsWith('Copy'))).toBe(false);
+    const upstream = page.source();
+    const all = upstream?.descendants() ?? [];
+    expect(all.filter((node) => cls(node, 'ov-up'))).toHaveLength(1);
+    expect(all.find((node) => cls(node, 'ov-up-title'))?.textContent).toBe('Source');
+    expect(upstream?.textContent).toContain('Upstream session');
+    expect(upstream?.textContent).toContain('Handed-over files');
+    expect(all.find((node) => cls(node, 'ov-up-kind'))?.textContent).toBe('A.md');
+    expect(all.find((node) => cls(node, 'mg-chip--ok'))?.textContent).toBe('Ready');
+    expect(upstream?.textContent).not.toContain('abc');
+    expect(upstream?.textContent).not.toContain('C:/x/a.md');
+    expect(upstream?.textContent).not.toContain('← output');
+    expect(all.some((node) => cls(node, 'ov-up--warn'))).toBe(false);
 
-    const link = (label: string) =>
-      details?.descendants().find((node) => node.tagName === 'BUTTON' && node.className.includes('mg-btn--link') && node.textContent === label);
-    link('Source')?.click();
+    all.find((node) => cls(node, 'ov-up-link'))?.click();
     expect(page.posted.at(-1)).toMatchObject({ intent: 'openSession', sessionId: '00000000-0000-4000-8000-0000000000b1' });
-    link('handoff/1/a.md')?.click();
+    all.find((node) => cls(node, 'ov-up-path'))?.click();
     expect(page.posted.at(-1)).toMatchObject({ intent: 'openHandoffFile', name: 'a.md' });
   });
 
-  it('shows an unavailable parent as plain text with its reason', () => {
+  it('reads an input name as a label', () => {
     const page = load();
-    page.deliver(pageModel({ source: { ...SOURCE_MODEL, availability: 'hidden', provenance: { state: 'none' } } }));
+    const artifact = { ...SOURCE_MODEL.provenance.artifacts[0], name: 'design_comment' };
+    page.deliver(pageModel({ source: { ...SOURCE_MODEL, provenance: { state: 'ok', artifacts: [artifact] } } }));
+    expect(page.source()?.textContent).toContain('Design comment');
+  });
+
+  it.each(['hidden', 'missing'] as const)('shows a %s upstream as a plain row with a Not retained chip, its reason and a warning edge', (availability) => {
+    const page = load();
+    page.deliver(pageModel({ source: { ...SOURCE_MODEL, availability, provenance: { state: 'none' } } }));
     const from = page.source();
-    expect(from?.descendants().some((node) => node.classList.contains('mg-item-link'))).toBe(false);
-    expect(from?.textContent).toContain('Show more in the Sessions view to load the source.');
+    const all = from?.descendants() ?? [];
+    expect(all.some((node) => cls(node, 'ov-up-link'))).toBe(false);
+    expect(all.some((node) => cls(node, 'ov-up--warn'))).toBe(true);
+    expect(from?.textContent).toContain('Not retained');
+    expect(from?.textContent).toContain(
+      availability === 'hidden' ? 'Show more in the Sessions view to load the source.' : 'The source session was not found.',
+    );
+  });
+
+  it('marks a file whose local copy cannot be opened with a warning chip and a disabled path', () => {
+    const page = load();
+    const artifact = { ...SOURCE_MODEL.provenance.artifacts[0], localState: 'missing' };
+    page.deliver(pageModel({ source: { ...SOURCE_MODEL, provenance: { state: 'ok', artifacts: [artifact] } } }));
+    const from = page.source();
+    const all = from?.descendants() ?? [];
+    expect(from?.textContent).toContain('local copy missing');
+    expect(all.find((node) => cls(node, 'ov-up-path'))?.attrs.disabled ?? (all.find((node) => cls(node, 'ov-up-path')) as unknown as { disabled: boolean }).disabled).toBeTruthy();
+    expect(all.some((node) => cls(node, 'ov-up--warn'))).toBe(true);
   });
 
   it('keeps an output path as a mono segment only when it adds information, and shows who published it', () => {

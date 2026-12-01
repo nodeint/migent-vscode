@@ -35,7 +35,7 @@
   /* Spacing by relationship: the closer two things are related, the closer they sit. */
   --mg-gap-field: var(--mg-space-3);
   --mg-gap-block: var(--mg-space-4);
-  --mg-gap-card: var(--mg-space-3);
+  --mg-gap-card: var(--mg-space-4);
   --mg-gap-group: var(--mg-space-5);
   --mg-btn-height: 28px;
   --mg-btn-pad-y: 4px;
@@ -328,8 +328,6 @@ body.vscode-high-contrast-light .mg-tab[aria-current='page'] {
 
 .mg-section--group > .mg-section-head {
   margin-bottom: var(--mg-space-3);
-  padding-bottom: var(--mg-space-1);
-  border-bottom: 1px solid var(--mg-border);
 }
 
 .mg-section-heading {
@@ -1677,8 +1675,6 @@ button.mg-tl-row:focus-visible {
 
 .mg-tl-summary {
   margin-top: var(--mg-space-1);
-  padding-left: var(--mg-space-3);
-  border-left: 2px solid var(--mg-border);
   color: color-mix(in srgb, var(--mg-fg) 85%, var(--mg-muted));
   overflow-wrap: anywhere;
   display: -webkit-box;

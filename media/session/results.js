@@ -287,43 +287,73 @@
     });
   }
 
-  /** A link-style button that opens what a Details value names. */
-  function linkValue(label, message) {
-    return ui.button(label, { kind: 'link', size: 'md', onClick: () => page.send(message) });
+  /** An input name as a label: `design_comment` reads `Design comment`. */
+  function fileLabel(name) {
+    const words = name.replace(/[_-]+/g, ' ').trim();
+    return words.charAt(0).toUpperCase() + words.slice(1);
   }
 
-  /** The parent session row: a link to it while it is retained, else its title and why it cannot be opened. */
-  function parentPair(source) {
+  /** The upstream session row: one link row while it is retained, else a plain row with a warning chip and the reason. */
+  function parentRow(source) {
     const title = source.title || text.fromSession.untitled;
-    if (source.availability === 'retained') {
-      return { label: text.fromSession.upstream, value: linkValue(title, { intent: 'openSession', sessionId: source.sessionId }) };
-    }
+    const main = el('span', null, 'ov-up-main');
+    main.append(el('span', title, 'ov-up-title'));
+    const retained = source.availability === 'retained';
     const reason = source.availability === 'hidden' ? text.fromSession.hidden : text.fromSession.notFound;
-    return { label: text.fromSession.upstream, value: title + ' — ' + reason };
+    main.append(el('span', retained ? text.fromSession.parentKind : text.fromSession.parentKind + ' · ' + reason, 'ov-up-sub'));
+    const lead = el('span', null, 'ov-up-icon');
+    lead.append(ui.icon('arrow-up'));
+    if (!retained) {
+      const row = el('div', null, 'ov-up-row');
+      row.append(lead, main, ui.chip(text.fromSession.notRetained, { tone: 'warn' }));
+      return row;
+    }
+    const link = el('button', null, 'ov-up-link');
+    link.type = 'button';
+    const afford = el('span', text.fromSession.view, 'ov-up-afford');
+    link.append(lead, main, afford);
+    link.addEventListener('click', () => page.send({ intent: 'openSession', sessionId: source.sessionId }));
+    const row = el('div', null, 'ov-up-row ov-up-row--parent');
+    row.append(link);
+    return row;
   }
 
-  /** One handed-over file: its path opens the local copy, or a warning chip says why it cannot. */
-  function artifactPair(artifact) {
-    if (artifact.localState === 'ok') {
-      return { label: artifact.name, value: linkValue(artifact.path, { intent: 'openHandoffFile', name: artifact.name }) };
-    }
-    const file = el('span');
-    file.append(ui.refValue(artifact.path, { kind: 'path' }), ' ', ui.chip(text.fromSession.state[artifact.localState], { tone: 'warn' }));
-    return { label: artifact.name, value: file };
+  /** One handed-over file: its kind and path (the path opens the local copy), then a chip that says whether it can open. */
+  function artifactRow(artifact) {
+    const open = artifact.localState === 'ok';
+    const lead = el('span', null, 'ov-up-icon');
+    lead.append(ui.icon('file'));
+    const main = el('span', null, 'ov-up-main');
+    main.append(el('span', fileLabel(artifact.name), 'ov-up-kind'));
+    const path = el('button', artifact.path, 'ov-up-path');
+    path.type = 'button';
+    if (open) path.addEventListener('click', () => page.send({ intent: 'openHandoffFile', name: artifact.name }));
+    else path.disabled = true;
+    main.append(path);
+    const chip = open
+      ? ui.chip(text.fromSession.ready, { tone: 'ok' })
+      : ui.chip(text.fromSession.state[artifact.localState], { tone: 'warn' });
+    const row = el('div', null, 'ov-up-row');
+    row.append(lead, main, chip);
+    return row;
   }
 
   /**
-   * The parent session and the files it handed over, as one Details grid of label and value at the end of the page
-   * (no section; open until the reader closes it), with links for what opens.
+   * The Upstream section at the end of the page: one card with the parent session on top and the files it handed
+   * over below it, under a rule. A warning edge marks a card with an upstream or a file that cannot open. An
+   * unreadable handoff adds a banner with the way to the manifest.
    */
   function renderFromSession(source) {
     const provenance = source.provenance;
-    const pairs = [parentPair(source)];
-    if (provenance.state === 'ok') pairs.push(...provenance.artifacts.map(artifactPair));
-    const details = ui.details(text.fromSession.details, { key: 'from-session-details', open: true, ruled: true });
-    details.append(ui.keyValues(pairs));
-    if (provenance.state !== 'invalid') return details;
-    const children = [details];
+    const artifacts = provenance.state === 'ok' ? provenance.artifacts : [];
+    const card = el('div', null, 'ov-up');
+    if (source.availability !== 'retained' || artifacts.some((artifact) => artifact.localState !== 'ok')) card.classList.add('ov-up--warn');
+    card.append(parentRow(source));
+    if (artifacts.length > 0) {
+      card.append(el('div', text.fromSession.files, 'ov-up-group'));
+      card.append(...artifacts.map(artifactRow));
+    }
+    const children = [card];
     if (provenance.state === 'invalid') {
       children.push(
         ui.banner({
@@ -333,7 +363,7 @@
         }),
       );
     }
-    return ui.stack(children);
+    return ui.section(text.fromSession.title, { note: text.fromSession.note, children });
   }
 
   /** The sections by name; `overview.js` places them. A section with nothing to show is null. */

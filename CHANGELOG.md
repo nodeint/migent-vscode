@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Session Overview shows the source of a child session as an Upstream section instead of a Details grid: one card
+  with the upstream session (View opens it) and the files it handed over, each with a readable name, its path and a
+  Ready or warning chip. An upstream that is hidden or not found shows Not retained.
+- The Overview no longer shows the Latest activity block while a session runs.
 - The Overview Progress block is a compact timeline. Each attempt shows its state, stage, result and duration, and a
   click expands the role, model, cost, answers and reply. The header shows the attempts, total run time and cost, with
   the active time and any missing cost data in tooltips. A resumed failed attempt shows `retry of`.
