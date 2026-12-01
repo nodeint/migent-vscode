@@ -344,7 +344,7 @@ const scenarios: Scenario[] = [
       const titleBar = contributes.menus['view/title'].filter((item) => item.when?.startsWith('view == migent.sessions'));
       assert.deepEqual(
         titleBar.map((item) => [item.command, item.group?.startsWith('navigation')]),
-        [['migent.session.new', true], ['migent.refresh', true]],
+        [['migent.session.new', true], ['migent.sessions.clear', true], ['migent.refresh', true]],
       );
       assert.ok(!titleBar.some((item) => item.when?.includes('sessionsState')), 'shown for empty and populated lists');
       assert.deepEqual(

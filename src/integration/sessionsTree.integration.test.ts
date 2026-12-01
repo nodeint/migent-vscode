@@ -13,12 +13,14 @@ import { type DeleteError, deleteSession } from '../vscode/commands/deleteSessio
 import { READ_ONLY_DOC_SCHEME } from '../vscode/content/readOnlyDocs';
 import type { TreeNode } from '../vscode/views/nodes';
 import {
+  createdDaysAgo,
   createProject,
   type Env,
   executionRecord,
   freshLock,
   manifest,
   migentPath,
+  RECENT_CREATED_AT,
   repoRoot,
   runScenarios,
   type Scenario,
@@ -199,17 +201,17 @@ const scenarios: Scenario[] = [
     name: 'Recent sessions are grouped by creation date at the top level and keep session commands',
     async run(env) {
       const now = new Date();
-      for (const [id, days] of [['today', 0], ['yesterday', 1], ['older', 31]] as const) {
+      for (const [id, days] of [['today', 0], ['yesterday', 1], ['month', 10]] as const) {
         const created = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 12).toISOString();
-        write(migentPath(env.root, 'sessions', id, 'manifest.yaml'), manifest(id, '').replace('2026-11-01T10:00:00.000+00:00', created));
+        write(migentPath(env.root, 'sessions', id, 'manifest.yaml'), manifest(id, '').replace(RECENT_CREATED_AT, created));
         write(migentPath(env.root, 'sessions', id, 'status.json'), status('completed'));
       }
-      await waitForSessions(env, ['today', 'yesterday', 'older']);
+      await waitForSessions(env, ['today', 'yesterday', 'month']);
       assert.ok(!children(env).some((node) => node.kind === 'group' && node.group === 'recent'), 'no Recent heading');
       const periods = children(env).filter((node) => node.kind === 'recentPeriod');
-      assert.deepEqual(labelsOf(env, periods), ['Today', 'Yesterday', 'Older']);
+      assert.deepEqual(labelsOf(env, periods), ['Today', 'Yesterday', 'Previous 30 days']);
       assert.deepEqual(periods.map((period) => children(env, period).map((node) => node.kind === 'session' && node.sessionId)), [
-        ['today'], ['yesterday'], ['older'],
+        ['today'], ['yesterday'], ['month'],
       ]);
       const session = sessionNode(env, 'today');
       assert.equal(itemOf(env, session).command?.command, 'migent.session.open');
@@ -217,17 +219,16 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'Prepared is its own group after Needs attention: direct children, newest first, outside the limit and the badge, and moves on start',
+    name: 'Prepared is its own group after Needs attention: direct children, newest first, outside the window and the badge, and moves on start',
     async run(env) {
       const { root } = env;
-      const configuration = vscode.workspace.getConfiguration('migent', vscode.Uri.file(root));
-      await configuration.update('sessions.limit', 1, vscode.ConfigurationTarget.WorkspaceFolder);
-      try {
+      {
         for (const [id, state, minute] of [
           ['prep-old', 'prepared', '00'], ['prep-new', 'prepared', '02'], ['done', 'completed', '05'], ['old-done', 'completed', '01'],
           ['blocked', 'blocked', '04'],
         ] as const) {
-          write(migentPath(root, 'sessions', id, 'manifest.yaml'), manifest(id, '').replace('10:00', `10:${minute}`));
+          const created = id === 'old-done' || id === 'prep-old' ? createdDaysAgo(60) : RECENT_CREATED_AT.replace('10:00', `10:${minute}`);
+          write(migentPath(root, 'sessions', id, 'manifest.yaml'), manifest(id, '').replace(RECENT_CREATED_AT, created));
           write(
             migentPath(root, 'sessions', id, 'status.json'),
             status(state, id === 'blocked' ? { blocked_by_execution_ids: ['0001-plan--attempt-01'] } : {}),
@@ -244,7 +245,7 @@ const scenarios: Scenario[] = [
         assert.deepEqual(rows.map((node) => node.kind === 'session' && node.sessionId), ['prep-new', 'prep-old']);
         assert.equal(iconId(itemOf(env, rows[0]!)), 'circle-outline');
         assert.match(itemOf(env, rows[0]!).contextValue ?? '', /^session\.prepared/);
-        assert.equal(project.store.snapshot('prep-old')?.displayState.state, 'prepared', 'old prepared session is outside the limit');
+        assert.equal(project.store.snapshot('prep-old')?.displayState.state, 'prepared', 'old prepared session is outside the window');
         // Prepared sessions neither count toward the badge nor toward hidden sessions.
         await waitFor('badge', () => env.api.sessionsView.badge?.value === 1);
 
@@ -257,8 +258,6 @@ const scenarios: Scenario[] = [
         });
         const after = children(env).find((node) => itemOf(env, node).contextValue === 'group.prepared');
         assert.deepEqual(children(env, after!).map((node) => node.kind === 'session' && node.sessionId), ['prep-old']);
-      } finally {
-        await configuration.update('sessions.limit', undefined, vscode.ConfigurationTarget.WorkspaceFolder);
       }
     },
   },
@@ -414,31 +413,26 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'AC15/Show more: a missing sessions folder reads as "No sessions yet", and Show more raises the limit',
+    name: 'AC15/Show more: a missing sessions folder reads as "No sessions yet", and Show more widens the window step by step',
     async run(env) {
       const { root } = env;
       await createProject(env);
       assert.deepEqual(labelsOf(env, children(env)), ['No sessions yet']);
 
-      const configuration = vscode.workspace.getConfiguration('migent', vscode.Uri.file(root));
-      await configuration.update('sessions.limit', 1, vscode.ConfigurationTarget.WorkspaceFolder);
-      try {
-        fs.rmSync(path.join(root, '.migent'), { recursive: true, force: true });
-        await waitFor('project removed', () => env.project() === undefined);
-        for (const [index, id] of ['a', 'b', 'c'].entries()) {
-          write(migentPath(root, 'sessions', id, 'manifest.yaml'), manifest(id, '').replace('10:00', `10:0${index}`));
-          write(migentPath(root, 'sessions', id, 'status.json'), status('completed'));
-        }
-        const project = await createProject(env);
-        await waitFor('limited', () => project.store.hiddenCount === 2);
-        const more = children(env).find((node) => node.kind === 'leaf' && node.view.contextValue === 'more');
-        assert.ok(more && more.kind === 'leaf');
-        assert.equal(more.view.label, 'Show more (2 hidden)');
-        await vscode.commands.executeCommand(more.view.command!.command, ...more.view.command!.arguments);
-        assert.equal(project.store.hiddenCount, 1, 'limit raised by migent.sessions.limit');
-      } finally {
-        await configuration.update('sessions.limit', undefined, vscode.ConfigurationTarget.WorkspaceFolder);
+      fs.rmSync(path.join(root, '.migent'), { recursive: true, force: true });
+      await waitFor('project removed', () => env.project() === undefined);
+      for (const [id, days] of [['a', 40], ['b', 100], ['c', 200]] as const) {
+        write(migentPath(root, 'sessions', id, 'manifest.yaml'), manifest(id, '').replace(RECENT_CREATED_AT, createdDaysAgo(days)));
+        write(migentPath(root, 'sessions', id, 'status.json'), status('completed'));
       }
+      const project = await createProject(env);
+      await waitFor('window applied', () => project.store.hiddenCount === 3);
+      const more = children(env).find((node) => node.kind === 'leaf' && node.view.contextValue === 'more');
+      assert.ok(more && more.kind === 'leaf');
+      assert.equal(more.view.label, 'Show more (3 hidden)');
+      await vscode.commands.executeCommand(more.view.command!.command, ...more.view.command!.arguments);
+      assert.equal(project.store.windowDays, 90, 'window widened from 30 to 90 days');
+      assert.equal(project.store.hiddenCount, 2, 'only the 40-day-old session is added');
     },
   },
   {

@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 
 import { migentDir } from '../core/paths';
 import { ProjectCatalog } from '../core/projectCatalog';
-import { DEFAULT_SESSION_LIMIT, SessionStore } from '../core/store';
+import { DEFAULT_SESSION_WINDOW_DAYS, SessionStore } from '../core/store';
 import { anchorWatch } from '../core/watchPlan';
 import type { MigentChange, ProjectKey } from './changes';
 import { type Releasable, vscodeWatchBackend,type WatchBackend } from './watchBackend';
@@ -160,10 +160,7 @@ export class ProjectRegistry implements vscode.Disposable {
 
   #addProject(key: ProjectKey, folder: vscode.WorkspaceFolder): void {
     const root = folder.uri.fsPath;
-    const limit = vscode.workspace
-      .getConfiguration('migent', folder.uri)
-      .get<number>('sessions.limit', DEFAULT_SESSION_LIMIT);
-    const store = new SessionStore(root, { limit });
+    const store = new SessionStore(root, { windowDays: DEFAULT_SESSION_WINDOW_DAYS });
     const catalog = new ProjectCatalog(root);
     const watcher = new ProjectWatcher({
       root,

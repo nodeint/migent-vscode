@@ -128,6 +128,12 @@
         "category": "Migent"
       },
       {
+        "command": "migent.sessions.clear",
+        "title": "Clear Old Sessions…",
+        "category": "Migent",
+        "icon": "$(trash)"
+      },
+      {
         "command": "migent.cli.install",
         "title": "Install or Update CLI",
         "category": "Migent"
@@ -312,13 +318,6 @@
           "scope": "resource",
           "description": "Notify when a session starts waiting for answers to human questions."
         },
-        "migent.sessions.limit": {
-          "type": "number",
-          "default": 50,
-          "minimum": 1,
-          "scope": "resource",
-          "description": "Show this many of the most recent sessions. Running sessions and sessions that need attention are always shown."
-        },
         "migent.run.maxDispatches": {
           "type": "number",
           "default": 20,
@@ -431,6 +430,11 @@
           "command": "migent.session.new",
           "when": "view == migent.sessions && migent.hasProjects && migent.cliState == ok",
           "group": "navigation@0"
+        },
+        {
+          "command": "migent.sessions.clear",
+          "when": "view == migent.sessions && migent.hasProjects && migent.cliState == ok",
+          "group": "navigation@1"
         },
         {
           "command": "migent.refresh",

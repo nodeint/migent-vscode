@@ -117,13 +117,13 @@ Evidence: [manifest tests](../src/core/manifest.test.ts),
 
 One [SessionStore](../src/core/store.ts) holds one snapshot per session for one
 `projectRoot`: manifest, status, lock and display state only. It is an in-memory
-projection with a default limit of 50 sessions. There is no persistence or
+projection of the sessions created within a window of days (30 by default). There is no persistence or
 automatic watcher subscription. Executions, events and other per-session files
 are not cached by the store; their readers are called on demand.
 
 | Operation | Effect |
 | :--- | :--- |
-| `load()` | Scans the sessions directory; adds/refreshes snapshots of directories containing a manifest or status marker, removes unseen entries, then applies the limit. A missing or unreadable directory removes every cached snapshot; `scanOutcome` tells the two apart |
+| `load()` | Scans the sessions directory; adds/refreshes snapshots of directories containing a manifest or status marker, removes unseen entries, then applies the window. A missing or unreadable directory removes every cached snapshot; `scanOutcome` tells the two apart |
 | `rescanDirectories()` | Re-lists the sessions directory (names and marker presence) without reading any session; for a directory created or deleted. `refreshSession` keeps the scan lists in step for a single session, so a pending directory becomes eligible when its marker appears |
 | `scanOutcome` | Last scan: `missing`, `empty`, `unreadable` or `ok`, with `discovered` directories split into `eligible` (marker present) and `pending` (no marker yet). A change emits `scan` on `onDidChangeProject` |
 | `refreshSession(id)` | Builds a snapshot; adds it if absent or replaces it when the compared body changes. Returns the snapshot it built, before any listener ran (`undefined` when the session is removed or stays hidden), so a caller never reads the store after a refresh whose listeners may have replaced it |
@@ -131,19 +131,22 @@ are not cached by the store; their readers are called on demand.
 | `removeSession(id)` | Removes the snapshot, then emits `removed` |
 
 Sessions are ordered by manifest creation time, falling back to status creation
-time, then session id. The limit is applied after a full scan and when refresh
+time, then session id. The window is applied after a full scan and when refresh
 adds a session, not before disk reads. It limits retained snapshots rather than
 the cost of the initial scan.
 
-Retained sessions are the newest `limit` plus every retention-exempt one
+Retained sessions are those created within `windowDays` of now, those with no
+readable creation time, and every retention-exempt one
 ([isRetentionExempt](../src/core/attention.ts)): Running, Prepared, Question,
-Blocked, or with pending questions. The retained count can therefore exceed the limit.
+Blocked, or with pending questions. A `windowDays` of `null` retains every session.
 `hiddenCount` is eligible sessions minus retained; pending directories are not
 counted, and a change of the count emits `scan`. The store keeps ids only for
 hidden sessions. `refreshSession` on a hidden id rebuilds its snapshot just to
 decide exemption (for example a resumed session) and stays silent while it is
-not exempt. A session with neither marker is removed on refresh. `setLimit(n)`
-changes the effective limit and rescans (same cost as `load()`).
+not exempt. A session with neither marker is removed on refresh. `setWindow(days)`
+changes the effective window and rescans (same cost as `load()`). "Show more"
+moves through `SESSION_WINDOW_STEPS` (30, 90, 180, 365, 730, 1095 days) with
+`nextSessionWindow`, then to `null`.
 
 [attention.ts](../src/core/attention.ts) holds the pure grouping: `groupOf`
 (Running; Needs attention for Question, Blocked, Failed, Stopped, Unknown;

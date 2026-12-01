@@ -8,7 +8,7 @@ import { isRetentionExempt } from './attention';
 import { probeLock } from './lockProbe';
 import { manifestPriorSessionId } from './manifest';
 import type { SessionChangeEvent } from './model';
-import { SessionStore } from './store';
+import { nextSessionWindow, SessionStore } from './store';
 import { executionJson, makeProject, syntheticDir } from './testHelpers';
 
 // Lets one test make listing the sessions directory fail with a chosen error code.
@@ -200,21 +200,24 @@ describe('SessionStore.load', () => {
     expect(events).toEqual([]);
   });
 
-  it('limits the number of sessions, dropping the oldest', () => {
-    // Distinct created_at values: completed (newest), blocked, prepared, rest oldest.
+  it('shows only sessions created within the window, dropping the older ones', () => {
     const stamp = (name: string, createdAt: string): void => {
       const file = path.join(sessionDir(name), 'manifest.yaml');
       writeFileSync(file, readFileSync(file, 'utf8').replace(/created_at: .*/, `created_at: ${createdAt}`));
     };
     stamp('completed', '2026-10-26T12:00:00.000+00:00');
-    stamp('blocked', '2026-10-26T11:00:00.000+00:00');
-    stamp('prepared', '2026-10-26T10:00:00.000+00:00');
-    const s = new SessionStore(dirs[dirs.length - 1]!, { limit: 3 });
+    stamp('failed', '2026-10-20T12:00:00.000+00:00');
+    stamp('cancelled', '2026-09-01T12:00:00.000+00:00');
+    const now = (): number => Date.parse('2026-10-27T10:00:00.000+00:00');
+    const s = new SessionStore(dirs[dirs.length - 1]!, { windowDays: 10, now });
     s.load();
-    expect(s.all().map((snapshot) => snapshot.sessionId)).toEqual(['completed', 'blocked', 'prepared']);
+    const ids = s.all().map((snapshot) => snapshot.sessionId);
+    expect(ids).toContain('completed');
+    expect(ids).toContain('failed');
+    expect(ids).not.toContain('cancelled');
   });
 
-  it('keeps a prepared session older than the limit and does not count it as hidden', () => {
+  it('keeps a prepared session older than the window and does not count it as hidden', () => {
     const stamp = (name: string, createdAt: string): void => {
       const file = path.join(sessionDir(name), 'manifest.yaml');
       writeFileSync(file, readFileSync(file, 'utf8').replace(/created_at: .*/, `created_at: ${createdAt}`));
@@ -224,7 +227,8 @@ describe('SessionStore.load', () => {
     const all = new SessionStore(dirs[dirs.length - 1]!);
     all.load();
     const exemptIds = all.all().filter((snapshot) => isRetentionExempt(snapshot)).map((snapshot) => snapshot.sessionId);
-    const limited = new SessionStore(dirs[dirs.length - 1]!, { limit: 1 });
+    const now = (): number => Date.parse('2026-10-27T10:00:00.000+00:00');
+    const limited = new SessionStore(dirs[dirs.length - 1]!, { windowDays: 1, now });
     limited.load();
     const ids = limited.all().map((snapshot) => snapshot.sessionId);
     expect(ids).toContain('prepared');
@@ -268,15 +272,17 @@ describe('SessionStore retention', () => {
     return s.all().map((snapshot) => snapshot.sessionId).sort();
   }
 
-  function limited(limit: number): SessionStore {
+  /** A store at 2026-10-27T10:00 with window `windowDays`; only `completed` and `failed` are recent. */
+  function limited(windowDays: number): SessionStore {
     stamp('completed', '2026-10-26T12:00:00.000+00:00');
     stamp('failed', '2026-10-26T11:00:00.000+00:00');
-    return new SessionStore(dirs[dirs.length - 1]!, { limit });
+    const now = (): number => Date.parse('2026-10-27T10:00:00.000+00:00');
+    return new SessionStore(dirs[dirs.length - 1]!, { windowDays, now });
   }
 
   it('retains the newest sessions plus every Running, Prepared, Blocked and Question session, and counts the rest as hidden', () => {
     freshenLock('running', false);
-    const s = limited(2);
+    const s = limited(1);
     s.load();
     expect(retained(s)).toEqual(['blocked', 'completed', 'failed', 'prepared', 'running']);
     // 10 fixture sessions, 5 retained.
@@ -294,7 +300,7 @@ describe('SessionStore retention', () => {
       path.join(sessionDir('asking'), 'status.json'),
       readFileSync(path.join(syntheticDir('running-questions'), 'status.json'), 'utf8'),
     );
-    const s = limited(2);
+    const s = limited(1);
     s.load();
     // B6: the status has no questions in the contract, so such a session is no longer exempt and the limit hides it.
     expect(s.snapshot('asking')).toBeUndefined();
@@ -321,14 +327,37 @@ describe('SessionStore retention', () => {
     expect(project).toEqual(['scan']);
   });
 
-  it('retains hidden sessions again when the limit is raised', () => {
+  it('retains hidden sessions again when the window is widened, and everything when it is null', () => {
     const s = limited(1);
     s.load();
     expect(s.hiddenCount).toBeGreaterThan(0);
-    s.setLimit(100);
-    expect(s.limit).toBe(100);
+    s.setWindow(90);
+    expect(s.windowDays).toBe(90);
     expect(s.hiddenCount).toBe(0);
     expect(s.all()).toHaveLength(10);
+    s.setWindow(null);
+    expect(s.windowDays).toBeNull();
+    expect(s.all()).toHaveLength(10);
+  });
+
+  it('steps the window 30, 90, 180, 365, 730, 1095 days, then everything, then nothing further', () => {
+    expect(nextSessionWindow(30)).toBe(90);
+    expect(nextSessionWindow(90)).toBe(180);
+    expect(nextSessionWindow(180)).toBe(365);
+    expect(nextSessionWindow(365)).toBe(730);
+    expect(nextSessionWindow(730)).toBe(1095);
+    expect(nextSessionWindow(1095)).toBeNull();
+    expect(nextSessionWindow(45)).toBe(90);
+    expect(nextSessionWindow(null)).toBeUndefined();
+  });
+
+  it('keeps a session with no readable creation time, since its age is unknown', () => {
+    mkdirSync(sessionDir('undated'), { recursive: true });
+    const undated = { session_id: 'undated', status: 'completed', updated_at: 't' };
+    writeFileSync(path.join(sessionDir('undated'), 'status.json'), JSON.stringify(undated));
+    const s = limited(1);
+    s.load();
+    expect(s.snapshot('undated')).toBeDefined();
   });
 
   it('drops a session whose markers disappeared on refresh, hidden or retained', () => {
@@ -548,19 +577,19 @@ schema_version: 2
     expect(s.snapshot('cancelled-two')?.replyTargets).toEqual([]);
   });
 
-  it('reads no executions for a cancelled session the limit hides, and reads them once it is retained', () => {
+  it('reads no executions for a cancelled session the window hides, and reads them once it is retained', () => {
     writeCancelled('cancelled-old', { '0001-code--attempt-01': { status: 'cancelled', stage_id: 'code' } });
     writeFileSync(
       path.join(sessionDir('cancelled-old'), 'manifest.yaml'),
       'session_id: cancelled-old\nworkflow_id: w\nschema_version: 2\ncreated_at: 2000-01-01T00:00:00Z\n',
     );
-    const s = new SessionStore(dirs[0], { limit: 1 });
+    const s = new SessionStore(dirs[0], { windowDays: 1, now: () => Date.parse('2026-10-27T10:00:00.000+00:00') });
     s.load();
     expect(s.snapshot('cancelled-old')).toBeUndefined();
     expect(reads.dirs.filter((dir) => dir.includes('cancelled-old'))).toEqual([]);
     s.refreshSession('cancelled-old');
     expect(reads.dirs.filter((dir) => dir.includes('cancelled-old'))).toEqual([]);
-    s.setLimit(500);
+    s.setWindow(null);
     expect(s.snapshot('cancelled-old')?.replyTargets).toHaveLength(1);
     expect(reads.dirs.filter((dir) => dir.includes('cancelled-old'))).toHaveLength(1);
   });

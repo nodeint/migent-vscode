@@ -111,7 +111,9 @@ export class StateNotifier implements vscode.Disposable {
     if (change.type === 'session' && change.kind === 'removed') return;
     const snapshot = context.store.snapshot(change.sessionId);
     if (snapshot === undefined) return;
-    const transition = this.#tracker.observe(context.key, snapshot, false);
+    // A session that is newly retained (for example by "Show more") is existing history, not a new event.
+    const isSeed = change.type === 'session' && change.kind === 'added';
+    const transition = this.#tracker.observe(context.key, snapshot, isSeed);
     if (transition !== null && this.#isEnabled(transition.project, transition.kind)) {
       this.#enqueue(transition, () => this.#buildTransition(transition));
     }

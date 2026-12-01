@@ -115,7 +115,6 @@ Configure the extension via VS Code settings (`Ctrl+,` or `Cmd+,`):
 | `migent.run.maxDispatches` | `20` | Maximum stage dispatches in one run or continue command. |
 | `migent.run.progress` | `true` | Print completed tool calls in the Migent output. |
 | `migent.env` | `{}` | Extra environment variables passed to the Migent CLI. |
-| `migent.sessions.limit` | `50` | Recent sessions to display; running sessions and sessions needing attention are always shown. |
 | `migent.notifications.question` | `true` | Notify when a session waits for answers to human questions. |
 | `migent.notifications.blocked` | `true` | Notify when a session is blocked and needs a reply. |
 | `migent.notifications.failed` | `true` | Notify when a session fails. |

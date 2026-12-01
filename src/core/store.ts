@@ -29,7 +29,24 @@ import { compareSessionIds } from './sessionId';
 import { readTitleOverride } from './sessionTitle';
 import { readStatus } from './statusReader';
 
-export const DEFAULT_SESSION_LIMIT = 50;
+/** Sessions created within this many days are shown at first; "Show more" widens the window step by step. */
+export const DEFAULT_SESSION_WINDOW_DAYS = 30;
+const DAYS_QUARTER = 90;
+const DAYS_HALF_YEAR = 180;
+const DAYS_YEAR = 365;
+const DAYS_TWO_YEARS = 730;
+const DAYS_THREE_YEARS = 1095;
+/** The windows "Show more" steps through, in days; after the last one every session is shown. */
+export const SESSION_WINDOW_STEPS: readonly number[] = [
+  DEFAULT_SESSION_WINDOW_DAYS,
+  DAYS_QUARTER,
+  DAYS_HALF_YEAR,
+  DAYS_YEAR,
+  DAYS_TWO_YEARS,
+  DAYS_THREE_YEARS,
+];
+
+const MS_PER_DAY = 86_400_000;
 
 /** Minimal local emitter: the store must not import `vscode`. */
 export class Emitter<T> {
@@ -48,8 +65,16 @@ export class Emitter<T> {
 }
 
 export interface SessionStoreOptions {
-  /** Show the N most recent sessions. The directory can reach hundreds of entries. */
-  limit?: number;
+  /** Show sessions created within this many days; null (the default) shows every session. */
+  windowDays?: number | null;
+  /** The clock, for tests. */
+  now?: () => number;
+}
+
+/** The window "Show more" moves to: the next step, null (everything) after the last, undefined when already null. */
+export function nextSessionWindow(current: number | null): number | null | undefined {
+  if (current === null) return undefined;
+  return SESSION_WINDOW_STEPS.find((days) => days > current) ?? null;
 }
 
 interface SnapshotBody {
@@ -99,6 +124,12 @@ function isNewer(a: SessionSnapshot, b: SessionSnapshot): boolean {
   return compareSessionIds(a.sessionId, b.sessionId) > 0;
 }
 
+/** True only when the session has a readable creation time before `cutoff`. */
+function isOlderThan(snapshot: SessionSnapshot, cutoff: number): boolean {
+  const created = Date.parse(createdAtOf(snapshot) ?? '');
+  return Number.isFinite(created) && created < cutoff;
+}
+
 /**
  * Holds one SessionSnapshot per session of one project, and emits change events so
  * views refresh only what changed. Initial load scans the sessions directory with
@@ -114,19 +145,21 @@ export class SessionStore {
   readonly #changes = new Emitter<SessionChangeEvent>();
   readonly #projectChanges = new Emitter<ProjectChangeEvent>();
   #scan: ScanOutcome = { state: 'missing', error: null, discovered: [], eligible: [], pending: [] };
-  #limit: number;
+  #windowDays: number | null;
+  readonly #now: () => number;
 
   constructor(projectRoot: string, options: SessionStoreOptions = {}) {
     this.projectRoot = projectRoot;
-    this.#limit = options.limit ?? DEFAULT_SESSION_LIMIT;
+    this.#windowDays = options.windowDays ?? null;
+    this.#now = options.now ?? Date.now;
   }
 
-  /** Effective limit on non-exempt retained sessions. */
-  public get limit(): number {
-    return this.#limit;
+  /** Effective window in days over non-exempt sessions; null shows every session. */
+  public get windowDays(): number | null {
+    return this.#windowDays;
   }
 
-  /** Eligible sessions the limit currently hides (pending directories are not counted). */
+  /** Eligible sessions the window currently hides (pending directories are not counted). */
   public get hiddenCount(): number {
     return this.#hidden.size;
   }
@@ -157,7 +190,7 @@ export class SessionStore {
 
   /**
    * Full scan of the sessions directory: direct reads, faster than spawning the CLI.
-   * Every eligible session is read, then the limit decides which snapshots are retained.
+   * Every eligible session is read, then the window decides which snapshots are retained.
    */
   public load(): void {
     const scan = this.scanSessions();
@@ -229,11 +262,11 @@ export class SessionStore {
   }
 
   /**
-   * Change the effective limit (for "Show more") and rescan so hidden sessions that now
+   * Change the effective window (for "Show more") and rescan so hidden sessions that now
    * fit are retained. Same cost as `load()`.
    */
-  public setLimit(limit: number): void {
-    this.#limit = Math.max(1, Math.floor(limit));
+  public setWindow(days: number | null): void {
+    this.#windowDays = days === null ? null : Math.max(1, Math.floor(days));
     this.load();
   }
 
@@ -285,12 +318,13 @@ export class SessionStore {
     this.#changes.emit({ project: this.projectRoot, sessionId, kind });
   }
 
-  /** Ids to retain: the newest `limit` sessions plus every retention-exempt one. */
+  /** Ids to retain: sessions in the window, those with no readable creation time, and every retention-exempt one. */
   private selectRetained(snapshots: readonly SessionSnapshot[]): Set<string> {
-    const ordered = [...snapshots].sort((a, b) => (isNewer(b, a) ? 1 : -1));
-    const keep = new Set(ordered.slice(0, this.#limit).map((snapshot) => snapshot.sessionId));
-    for (const snapshot of ordered) {
-      if (isRetentionExempt(snapshot)) keep.add(snapshot.sessionId);
+    const cutoff = this.#windowDays === null ? null : this.#now() - this.#windowDays * MS_PER_DAY;
+    const keep = new Set<string>();
+    for (const snapshot of snapshots) {
+      const isOutside = cutoff !== null && isOlderThan(snapshot, cutoff);
+      if (!isOutside || isRetentionExempt(snapshot)) keep.add(snapshot.sessionId);
     }
     return keep;
   }
