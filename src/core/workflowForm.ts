@@ -15,8 +15,8 @@ export type WorkflowAgentMode = 'role' | 'named' | 'inline';
 /** Schema version the editor reads and writes. Older files are shown read-only; `migent migrate` upgrades them. */
 export const EDITABLE_SCHEMA_VERSION: typeof WORKFLOW_SCHEMA_VERSION = 8;
 
-/** Who a stage asks: nobody (`''`) or the human, the only value the contract accepts. */
-export type WorkflowAsk = '' | 'human';
+/** A stage's `ask` as written: omitted (`''`, the CLI default), `human` or `never`. Only a role stage takes it. */
+export type WorkflowAsk = '' | 'human' | 'never';
 
 /** One entry of the top-level artifact registry. `required` is tri-state: null leaves the key out on save. */
 export interface WorkflowArtifactForm {

@@ -71,6 +71,8 @@ class FakeNode {
 
 interface StageForm {
   id: string;
+  role?: string;
+  ask?: string;
   depends_on: string[];
   sessionResumeFrom: string;
   artifacts?: string[];
@@ -281,6 +283,29 @@ function bubble(roots: FakeNode[], target: FakeNode, type: string): void {
   }
   throw new Error('target is not inside the rendered form');
 }
+
+describe('workflow form ask control', () => {
+  it('offers the three choices, keeps the draft value and disables the control without a role', () => {
+    const form = makeForm();
+    form.stages[0].ask = 'never';
+    let nodes = render(form);
+    expect(options(byPath(nodes, 'stages.0.ask'))).toEqual(['', 'human', 'never']);
+    expect(byPath(nodes, 'stages.0.ask').disabled).toBe(false);
+
+    form.stages[0].role = '';
+    nodes = render(form);
+    expect(byPath(nodes, 'stages.0.ask').disabled).toBe(true);
+    expect(form.stages[0].ask).toBe('never');
+
+    form.stages[0].role = 'planner';
+    nodes = render(form);
+    expect(byPath(nodes, 'stages.0.ask').disabled).toBe(false);
+    const selected = byPath(nodes, 'stages.0.ask').children.find(
+      (child): child is FakeNode => typeof child !== 'string' && (child as FakeNode & { selected?: boolean }).selected === true,
+    );
+    expect(selected?.value).toBe('never');
+  });
+});
 
 describe('workflow form reference controls', () => {
   it('offers closed lists for every cross-reference', () => {

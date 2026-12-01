@@ -17,6 +17,7 @@
   const ASK_OPTIONS = [
     { value: '', label: text.identity.ask.options.none },
     { value: 'human', label: text.identity.ask.options.human },
+    { value: 'never', label: text.identity.ask.options.never },
   ];
 
   const AGENT_MODES = [
@@ -402,13 +403,13 @@
             value: stage.ask,
             path: stagePath(index, 'ask'),
             options: ASK_OPTIONS,
-            disabled: isFormReadOnly(),
+            disabled: isFormReadOnly() || stage.role === '',
             onInput: (next) => {
               stage.ask = next;
             },
           }),
           path: stagePath(index, 'ask'),
-          hint: text.identity.ask.hint,
+          hint: stage.role === '' ? text.identity.ask.noRoleHint : stage.ask === '' ? text.identity.ask.roleHint.none : text.identity.ask.hint,
           issue: issueOf(stagePath(index, 'ask')),
         }),
         ui.field({
