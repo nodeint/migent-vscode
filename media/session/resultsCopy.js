@@ -80,8 +80,16 @@
       untitled: 'Untitled source session',
       invalid: (reason) => 'Handoff details are not in the expected shape (' + reason + ').',
       openManifest: 'Open manifest',
-      details: 'Details',
-      upstream: 'upstream',
+      title: 'Upstream',
+      note: 'The session that started this one, and the files it handed over.',
+      parentKind: 'Upstream session',
+      files: 'Handed-over files',
+      /** A warning chip on the upstream card when the session cannot be opened (hidden or not found). */
+      notRetained: 'Not retained',
+      /** An ok chip on a handed-over file whose local copy opens. */
+      ready: 'Ready',
+      /** The action word at the end of the upstream row, which opens the session. */
+      view: 'View',
       /** A warning chip on an artifact whose local copy cannot be opened. */
       state: {
         missing: 'local copy missing',

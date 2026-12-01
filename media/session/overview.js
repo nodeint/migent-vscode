@@ -112,7 +112,7 @@
     if (actions.primary !== null) buttons.push(actionButton(actions.primary, 'primary'));
     for (const name of actions.secondary) buttons.push(actionButton(name, 'secondary'));
     if (buttons.length > 0) children.push(ui.actions(buttons));
-    if (children.length === 0) children.push(el('p', text.status.noAction, 'mg-muted'));
+    if (children.length === 0) return null;
     return ui.section(text.status.title, {
       surface: true,
       accent: accentOf(summary.state),
@@ -136,14 +136,15 @@
     page = host;
     const progress = window.MigentSessionOverviewProgress;
     const results = window.MigentSessionResults.sections(model, page);
-    // The one section order: Status, Summary, Outputs, Next steps, Progress, Latest activity, then the Details grid of the source session (no section).
+    // The one section order: Status, Summary, Outputs, Next steps, Progress, then Upstream (the source session and its files).
+    // Outputs and Next steps only describe a finished run, so they stay hidden until the session is Completed.
+    const completed = model.summary.state === 'completed';
     const parts = [
       renderStatus(model),
       renderDigest(model),
-      results.outputs,
-      results.next,
+      completed ? results.outputs : null,
+      completed ? results.next : null,
       progress.renderProgress(model),
-      progress.renderActivity(model),
       results.fromSession,
     ].filter((part) => part !== null);
     root.replaceChildren(ui.stack(parts));

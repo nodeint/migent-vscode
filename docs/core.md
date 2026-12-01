@@ -69,7 +69,7 @@ background work; its caller chooses when to scan, refresh, and load details.
 | `title.json` | Snapshot construction (`titleOverride`); changes refresh the snapshot through the session watcher | The CLI's title overlay, written by a rename or by the autotitle plugin (generated records add `source`, `plugin` and `invocation_id`). It can appear after the session starts; the watcher then refreshes the snapshot and every surface switches from the manifest title without a reload. A prepared session keeps its manifest title until an overlay exists. Missing, unreadable, invalid, empty or multi-line input gives no override; `history`, `source`, `plugin` and `invocation_id` are not read. Only the CLI writes it |
 | `executions/*/execution.json` | Explicit `listExecutions` call by the consumer; the store does not hold it | Missing directory yields an empty list. A record missing a required contract field (`session_id`, `execution_id`, `execution_order`, `stage_id`, `stage_attempt`, `status`, `created_at`) or with a wrong-typed one is omitted (B4); a wrong-typed optional field is dropped. The entry holds the contract record beside the id, order and attempt the extension derives from the directory name |
 | `events.jsonl` | Explicit `EventTail.poll()` by the consumer; the store does not hold it | Open failure yields no events and preserves the offset; a file smaller than the offset resets the tail (see below) |
-| `events.jsonl` (bounded recent read) | `readRecentEvents(file, limit)` on demand by the Overview tab, only while the session is Running | Missing, empty or unreadable input yields no lines; it reads the newest newline-terminated lines and keeps at most `limit` |
+| `events.jsonl` (bounded recent read) | `readRecentEvents(file, limit)` on demand by the caller | Missing, empty or unreadable input yields no lines; it reads the newest newline-terminated lines and keeps at most `limit` |
 | `workflow.frozen.yaml`, `workflow.yaml` | `readSessionStagePlan(projectRoot, sessionId)` on demand by the Overview tab | The frozen copy first, else the draft; `missing` when neither exists, `unreadable` and `invalid` keep the first error. Only `stages[].id` and `stages[].role` are parsed, so no full workflow is built. `ok` carries `stages: { id, role }[]` in declaration order; an entry without an id is skipped and `role` is null when missing, blank or not a string. Overview Progress reads the ids and the roles (a stage's role shows while it runs, before metrics exist) |
 | `.migent/workflows/*.{yaml,yml}` | Explicit `scanWorkflows`, or `readWorkflowFile` for one file | Missing, empty and unreadable directories are distinct outcomes; an unparsable or unreadable file stays listed as `invalid` or `unreadable` with its error |
 | `.migent/config.yaml` | `readProjectConfig` | `missing`, `ok`, `invalid` (unparsable or not a mapping) or `unreadable`; raw integer `schema_version` or null; no defaults |
@@ -246,11 +246,9 @@ without a sequence are retained. This does not remove duplicate sequence numbers
 within the same read batch. Reading events does not update status or display
 state; those require a session refresh.
 
-`readRecentEvents(file, limit)` is the Overview tab's stateless read: it opens the
+`readRecentEvents(file, limit)` is a stateless read: it opens the
 file, reads the newest complete lines and returns at most `limit` events, oldest
-first. It keeps no offset and takes no part in the tail lifecycle. The Overview
-host calls it only while the session is Running; every other state has no activity
-block and reads no events.
+first. It keeps no offset and takes no part in the tail lifecycle.
 
 `EventTail` also keeps a bounded history (the most recent 5000 events by
 default, oldest first); older events are dropped and counted in `droppedCount`

@@ -1,4 +1,3 @@
-import type { EventEntry } from './eventTail';
 import type { ExecutionEntry } from './executions';
 import type { HandoffSummary } from './handoffDocument';
 import type { HumanInputFact } from './humanInput';
@@ -7,7 +6,6 @@ import type { MarkdownBlock } from './markdownBlocks';
 import { type OverviewActions,overviewActions } from './overviewActions';
 import type { QuestionEntry } from './questions';
 import { buildResultsModel, type ResultsInput, type ResultsModel,type ResultsNext } from './resultsModel';
-import { buildActivity, type SessionActivity } from './sessionActivity';
 import type { ExecutionView } from './sessionMetricsModel';
 import { buildProgress, type SessionProgress } from './sessionProgress';
 import { buildSummary, NO_SESSION_SUMMARY, type SessionSummary } from './sessionSummary';
@@ -15,8 +13,8 @@ import type { SessionStagePlan } from './workflowStages';
 
 /**
  * The Overview page data: the existing results blocks plus the Status, Progress,
- * Latest activity and action fields. The host reads executions, the stage plan
- * and recent events; this builder never touches disk.
+ * and action fields. The host reads executions and the stage plan; this builder
+ * never touches disk.
  */
 /** The stored session summary as an inert block tree, with the CLI's freshness and plugin facts. */
 export interface OverviewDigest {
@@ -30,7 +28,6 @@ export type OverviewModel = ResultsModel & {
   digest: OverviewDigest | null;
   summary: SessionSummary;
   progress: SessionProgress;
-  activity: SessionActivity;
   actions: OverviewActions;
   /** What to do after a Completed session; null for any other state or an unusable `next.json`. */
   nextStep: NextStepAction | null;
@@ -71,8 +68,6 @@ export interface OverviewInput extends ResultsInput {
   answers?: ReadonlyMap<string, number>;
   /** The human input each execution opened with; the host reads it for any session state. */
   inputs?: ReadonlyMap<string, HumanInputFact>;
-  /** Already-read recent events; the host passes none unless the session is Running. */
-  events: readonly EventEntry[];
   /** The cached summary read; the host passes none when nothing is shown. */
   digest?: OverviewDigest | null;
   /** The recorded questions (`questions.json`); the Status card counts those still pending. */
@@ -92,7 +87,6 @@ export function buildOverviewModel(input: OverviewInput): OverviewModel {
       digest: null,
       summary: NO_SESSION_SUMMARY,
       progress: { kind: 'empty' },
-      activity: { visible: false },
       actions: { primary: null, secondary: [] },
       nextStep: null,
     };
@@ -115,7 +109,6 @@ export function buildOverviewModel(input: OverviewInput): OverviewModel {
       answers: input.answers,
       sessionRole: manifestRole(snapshot.manifest),
     }),
-    activity: summary.isRunning ? buildActivity(input.events) : { visible: false },
     actions: overviewActions(snapshot, summary.latestExecution),
     nextStep: nextStepAction(snapshot.displayState.state, base.next),
   };

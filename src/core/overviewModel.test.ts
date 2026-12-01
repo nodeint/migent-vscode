@@ -1,11 +1,5 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { describe, expect, it } from 'vitest';
 
-import { afterEach, describe, expect, it } from 'vitest';
-
-import type { EventEntry } from './eventTail';
-import { readRecentEvents } from './eventTail';
 import type { ExecutionEntry } from './executions';
 import type { SessionSnapshot } from './model';
 import { buildOverviewModel, nextStepAction, type OverviewInput } from './overviewModel';
@@ -16,12 +10,6 @@ import { executionEntry } from './testHelpers';
 import { capturedDir, snapshotFromDir } from './testHelpers';
 
 const SOURCE = '00000000-0000-4000-8000-0000000000b1';
-
-const temps: string[] = [];
-
-afterEach(() => {
-  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
 
 function sourceSnapshot(): SessionSnapshot {
   return { ...snapshotFromDir(capturedDir('handoff-source')), sessionId: SOURCE };
@@ -36,28 +24,8 @@ function sourceInput(overrides: Partial<OverviewInput> = {}): OverviewInput {
     workflows: [],
     executions: [],
     plan: { kind: 'missing' },
-    events: [],
     ...overrides,
   };
-}
-
-function recentEvents(count: number): EventEntry[] {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'migent-overview-events-'));
-  temps.push(dir);
-  const file = path.join(dir, 'events.jsonl');
-  const lines = Array.from({ length: count }, (_, index) =>
-    JSON.stringify({
-      v: 2,
-      seq: index + 1,
-      event: 'execution.started',
-      timestamp: '2026-11-01T11:00:00.000Z',
-      execution_id: '0001-draft--attempt-01',
-      stage_id: 'draft',
-      summary: `line-${index + 1}`,
-      data: {},
-    }));
-  writeFileSync(file, `${lines.join('\n')}\n`);
-  return readRecentEvents(file, 5);
 }
 
 function runningSnapshot(): SessionSnapshot {
@@ -105,7 +73,6 @@ describe('buildOverviewModel', () => {
       rows: [],
       totals: { attempts: 0, runSeconds: null, activeSeconds: null, costUsd: null, costMissing: 0 },
     });
-    expect(model.activity).toEqual({ visible: false });
     expect(model.actions).toEqual({ primary: null, secondary: [] });
   });
 
@@ -116,28 +83,14 @@ describe('buildOverviewModel', () => {
     expect(buildOverviewModel(sourceInput()).summary.pendingQuestions).toBe(0);
   });
 
-  it('hides activity for a non-Running session even when events are supplied', () => {
-    const model = buildOverviewModel(sourceInput({ events: recentEvents(7) }));
-
-    expect(model.summary.isRunning).toBe(false);
-    expect(model.activity).toEqual({ visible: false });
-  });
-
-  it('shows the five newest activity lines and the running facts for a Running session', () => {
+  it('shows the running facts for a Running session', () => {
     const model = buildOverviewModel(sourceInput({
       snapshots: [runningSnapshot()],
       executions: [execution('0001-draft--attempt-01', 'draft', 'running')],
       plan: { kind: 'ok', stages: [{ id: 'draft', role: null }, { id: 'review', role: null }] },
-      events: recentEvents(7),
     }));
 
     expect(model.summary).toMatchObject({ runningStage: null, runningSummary: 'drafting' });
-    expect(model.activity.visible).toBe(true);
-    if (model.activity.visible) {
-      expect(model.activity.lines).toHaveLength(5);
-      expect(model.activity.lines[0]).toContain('line-3');
-      expect(model.activity.lines[4]).toContain('line-7');
-    }
     expect(model.progress).toMatchObject({
       kind: 'stages',
       rows: [
@@ -168,7 +121,6 @@ describe('buildOverviewModel', () => {
     expect(model.availability).toBe('unavailable');
     expect(model.summary).toEqual(NO_SESSION_SUMMARY);
     expect(model.progress).toEqual({ kind: 'empty' });
-    expect(model.activity).toEqual({ visible: false });
     expect(model.actions).toEqual({ primary: null, secondary: [] });
   });
 });

@@ -1,16 +1,14 @@
 import type { AnswerModel } from '../../core/answerModel';
 import { buildAnswerModel } from '../../core/answerModel';
-import { readRecentEvents } from '../../core/eventTail';
 import { executionOutcomeStatus, listExecutions } from '../../core/executions';
 import { readHandoffIndex } from '../../core/handoffDocument';
 import { readAnswerIndex, readInputIndex } from '../../core/humanInput';
 import { readMetrics } from '../../core/metrics';
 import { buildOverviewModel, type OverviewDigest, type OverviewInput } from '../../core/overviewModel';
-import { eventsPath, sessionDir } from '../../core/paths';
+import { sessionDir } from '../../core/paths';
 import { attemptRecords, type QuestionAttempt, questionAttempts } from '../../core/questionHistory';
 import { pendingQuestions, type QuestionEntry, readQuestions } from '../../core/questions';
 import { type ResultsInput, titleCase } from '../../core/resultsModel';
-import { OVERVIEW_ACTIVITY_LIMIT } from '../../core/sessionActivity';
 import { buildSessionMeta } from '../../core/sessionMeta';
 import { buildSessionMetricsModel, executionView, type SessionMetricsInput, type SessionMetricsModel } from '../../core/sessionMetricsModel';
 import {
@@ -78,9 +76,8 @@ interface OverviewPageExtras {
 }
 
 /**
- * The Overview data: the results input plus the executions, stage plan and recent
- * events. Events are read only while the session is Running; the tab still posts
- * the `results` model until P5 renames it.
+ * The Overview data: the results input plus the executions and stage plan; the
+ * tab still posts the `results` model until P5 renames it.
  */
 export function buildOverviewPage(
   entry: PageEntry,
@@ -93,7 +90,6 @@ export function buildOverviewPage(
     ...resultsInputOf(entry, registry),
     executions: [],
     plan: { kind: 'missing' },
-    events: [],
     digest,
   };
   if (context !== undefined && snapshot !== undefined) {
@@ -112,9 +108,6 @@ export function buildOverviewPage(
     if (metrics.kind === 'ok') {
       input.metrics = metrics.metrics.executions.map(executionView);
       input.activeSeconds = metrics.metrics.totals.active_seconds ?? null;
-    }
-    if (snapshot.displayState.state === 'running') {
-      input.events = readRecentEvents(eventsPath(context.root, entry.sessionId), OVERVIEW_ACTIVITY_LIMIT);
     }
   }
   const model = buildOverviewModel(input);

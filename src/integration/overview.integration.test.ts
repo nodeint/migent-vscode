@@ -33,17 +33,6 @@ const CLOSE_SETTLE_MS = 1500;
 const SOURCE = '00000000-0000-4000-8000-0000000000b1';
 const TARGET = '00000000-0000-4000-8000-0000000000b2';
 
-const eventLine = (seq: number, event: string, extra: Record<string, unknown> = {}): string =>
-  `${JSON.stringify({
-    v: 1,
-    seq,
-    event,
-    timestamp: '2026-11-01T10:15:30.000+00:00',
-    execution_id: '0001-plan--attempt-01',
-    ...extra,
-  })}\n`;
-
-
 const identity = (env: Env, sessionId: string): { project: string; sessionId: string } => {
   const project = env.project();
   assert.ok(project, 'project exists');
@@ -185,51 +174,6 @@ const scenarios: Scenario[] = [
       write(migentPath(env.root, 'sessions', 'running', 'status.json'), status('completed', { workflow_id: 'plan' }));
       await waitFor('panel shows Completed', () => overviewOf(env, id)?.state === 'Completed');
       assert.equal(env.api.session.count, 1, 'the transition did not open another panel');
-      await closeAll(env);
-    },
-  },
-  {
-    name: 'P8: Latest activity follows events.jsonl appends while Running, without focus changes',
-    async run(env) {
-      write(migentPath(env.root, 'sessions', 'live', 'manifest.yaml'), manifest('live'));
-      write(migentPath(env.root, 'sessions', 'live', 'status.json'), status('active', { workflow_id: 'plan' }));
-      write(migentPath(env.root, 'sessions', 'live', 'session.lock'), freshLock());
-      const events = migentPath(env.root, 'sessions', 'live', 'events.jsonl');
-      write(events, eventLine(1, 'execution.started', { summary: 'claude/sonnet' }));
-      write(migentPath(env.root, 'sessions', 'live', 'task.md'), 'Do the work\n');
-
-      await createProject(env);
-      await waitFor('live loaded', () => env.project()?.store.snapshot('live')?.displayState.state === 'running');
-      const id = identity(env, 'live');
-      env.api.session.open(id, { tab: 'overview' });
-      await waitFor('overview posted', () => overviewOf(env, id) !== null);
-      const running = overviewOf(env, id);
-      assert.ok(running);
-      assert.equal(running.activity.visible, true);
-      assert.equal(running.activity.lines.length, 1);
-      assert.match(running.activity.lines[0] ?? '', /plan#1 started · claude\/sonnet/);
-
-      // Work in a text editor, so the panel is not the active target; the append must not steal focus.
-      const taskFile = migentPath(env.root, 'sessions', 'live', 'task.md');
-      await vscode.window.showTextDocument(vscode.Uri.file(taskFile), { preview: false });
-      await waitFor('editor focused', () => same(activeFile(), taskFile) && env.api.session.activeTarget() === undefined);
-      const baseline = await settledRevision(env, id);
-
-      fs.appendFileSync(events, eventLine(2, 'execution.completed'));
-      await waitFor('activity followed the append', () => {
-        const model = overviewOf(env, id);
-        return (
-          env.api.session.revision(id) > baseline &&
-          model?.activity.visible === true &&
-          model.activity.lines.length === 2
-        );
-      });
-      const followed = overviewOf(env, id);
-      assert.ok(followed?.activity.visible);
-      assert.match(followed.activity.lines[1] ?? '', /plan#1 completed/);
-      assert.ok(same(activeFile(), taskFile), 'the active editor did not change');
-      assert.equal(env.api.session.activeTarget(), undefined, 'the panel was not focused');
-      assert.equal(env.api.session.count, 1, 'no second panel was opened');
       await closeAll(env);
     },
   },

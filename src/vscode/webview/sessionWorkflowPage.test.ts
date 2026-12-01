@@ -765,7 +765,6 @@ describe('Session Overview and Metrics tabs', () => {
           isRunning: false,
         },
         progress: { kind: 'empty' },
-        activity: { visible: false },
         actions: { primary: null, secondary: [] },
         outputs: { rows: [], directoryError: null },
         next: {
@@ -782,7 +781,7 @@ describe('Session Overview and Metrics tabs', () => {
       },
     });
     const { root } = page.doc;
-    expect(root.descendants().filter((node) => node.classList.contains('mg-section-head'))).toHaveLength(4);
+    expect(root.descendants().filter((node) => node.classList.contains('mg-section-head'))).toHaveLength(3);
     expect(root.descendants().some((node) => node.classList.contains('mg-empty'))).toBe(true);
     const card = root.descendants().find((node) => node.classList.contains('ov-step'));
     expect(card).toBeDefined();

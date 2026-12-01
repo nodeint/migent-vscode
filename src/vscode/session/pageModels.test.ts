@@ -2,23 +2,13 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { EventEntry } from '../../core/eventTail';
 import type { SessionSnapshot } from '../../core/model';
 import type { OverviewModel } from '../../core/overviewModel';
-import { eventsPath } from '../../core/paths';
-import { OVERVIEW_ACTIVITY_LIMIT } from '../../core/sessionActivity';
-import { capturedDir, eventEntry, executionJson, snapshotFromDir } from '../../core/testHelpers';
+import { capturedDir, executionJson, snapshotFromDir } from '../../core/testHelpers';
 import type { ProjectRegistry } from '../projects';
 import { buildOverviewPage } from './pageModels';
-
-const { readRecentEvents } = vi.hoisted(() => ({ readRecentEvents: vi.fn() }));
-
-vi.mock('../../core/eventTail', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../core/eventTail')>();
-  return { ...actual, readRecentEvents };
-});
 
 const SESSION = '00000000-0000-4000-8000-0000000000b1';
 const PROJECT = 'project';
@@ -29,8 +19,6 @@ beforeEach(() => {
   const target = path.join(root, '.migent', 'sessions', SESSION);
   mkdirSync(path.dirname(target), { recursive: true });
   cpSync(capturedDir('handoff-source'), target, { recursive: true });
-  readRecentEvents.mockReset();
-  readRecentEvents.mockReturnValue([]);
 });
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -64,24 +52,10 @@ function overviewOf(snapshots: readonly SessionSnapshot[]): OverviewModel {
   return page.overview as OverviewModel;
 }
 
-function event(seq: number): EventEntry {
-  return eventEntry({
-    seq,
-    event: 'execution.started',
-    timestamp: '2026-11-01T11:00:00.000Z',
-    stageId: 'draft',
-    summary: `line-${seq}`,
-  });
-}
-
 describe('buildOverviewPage', () => {
-  it('reads recent events only for a Running session and reads the stage plan', () => {
-    readRecentEvents.mockReturnValue([1, 2, 3, 4, 5].map(event));
-
+  it('reads the stage plan for a Running session', () => {
     const model = overviewOf([snapshot('running')]);
 
-    expect(readRecentEvents).toHaveBeenCalledWith(eventsPath(root, SESSION), OVERVIEW_ACTIVITY_LIMIT);
-    expect(model.activity.visible).toBe(true);
     expect(model.progress).toMatchObject({
       kind: 'stages',
       // B6: running_stages is not read, so no stage is marked current.
@@ -89,11 +63,9 @@ describe('buildOverviewPage', () => {
     });
   });
 
-  it('does not read events for a completed session and hides activity', () => {
+  it('reads the stage plan for a completed session', () => {
     const model = overviewOf([snapshot('completed')]);
 
-    expect(readRecentEvents).not.toHaveBeenCalled();
-    expect(model.activity).toEqual({ visible: false });
     expect(model.progress).toMatchObject({ kind: 'stages', rows: [{ id: 'draft' }] });
   });
 

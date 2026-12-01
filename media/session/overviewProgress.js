@@ -1,4 +1,4 @@
-// Progress and Latest activity of the Overview tab. Progress is a timeline (no control, no intent): one entry per
+// Progress of the Overview tab. Progress is a timeline (no control, no intent): one entry per
 // attempt of every stage, in the order they ran, then the stages that never ran. The shared kit in media/shared
 // loads first; this file loads after `overviewCopy.js`.
 (function () {
@@ -221,14 +221,5 @@
     });
   }
 
-  /** The block is absent unless the host read events, which it does only while the session is Running. */
-  function renderActivity(model) {
-    if (!model.activity.visible) return null;
-    const children = model.activity.lines.length === 0
-      ? [ui.empty(text.activity.empty)]
-      : [ui.plainList(model.activity.lines, { mono: true })];
-    return ui.section(text.activity.title, { note: text.activity.note, surface: true, children });
-  }
-
-  window.MigentSessionOverviewProgress = { renderProgress, renderActivity };
+  window.MigentSessionOverviewProgress = { renderProgress };
 })();

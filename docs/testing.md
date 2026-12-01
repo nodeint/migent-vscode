@@ -173,8 +173,7 @@ text and hidden state; `overview.integration.test.ts` opens the Session panel on
 reopening reuses the panel, that a `sessionAction` intent runs the session command for the panel's own session
 (and an unknown action nothing), that page intents open real files by identity (and invalid ones nothing),
 lineage navigation, background updates without focus changes, and that closing a panel releases its `outputs/`
-watcher. It also appends `events.jsonl` to a Running session and checks that the posted model's Latest activity
-follows without changing focus or opening another panel. The pickers are driven through the flow's replaceable
+watcher. The pickers are driven through the flow's replaceable
 `NextStepUi`. They are skipped in `--exclude` mode, where no events arrive.
 
 The Overview page's pure parts have their own tests: `sessionSummary.test.ts` derives the Status facts,
@@ -182,8 +181,7 @@ The Overview page's pure parts have their own tests: `sessionSummary.test.ts` de
 rows (with each attempt's model, effort, blocker, error, duration, separate usage fields, why it ran, whether it asked
 a question and the section totals, and none of the metrics figures without `plugins/metrics/metrics.json`),
 `executions.test.ts` also covers `turn_kind`, `outcome.status` and the codex effort key,
-`sessionActivity.test.ts` bounds and formats the activity lines, and
-`overviewModel.test.ts` composes them without reading disk. `overviewPage.test.ts` renders the fixed block order
+and `overviewModel.test.ts` composes them without reading disk. `overviewPage.test.ts` renders the fixed block order
 and the Progress timeline against the fake DOM (usage format, tooltips, the asked marker, run-reason labels and
 the header totals), and `uiKit.test.ts` covers the `ui.timeline` parts.
 
