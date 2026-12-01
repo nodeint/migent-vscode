@@ -13,6 +13,7 @@ export const PROMPTS = {
   'prompts.composeInEditor': () => 'Compose in editor',
   'prompts.enterTask': () => 'Enter a task, or use Compose in editor.',
   'prompts.sessionTitle': () => 'Session title',
+  'prompts.sessionTitleAutotitle': () => 'Session title. A prepared session keeps this title: autotitle does not run for it.',
   'prompts.enterTitle': () => 'Enter a title.',
   'prompts.newSession': ({ workflow }: { workflow: string }) => `New session · ${workflow}`,
   'prompts.runOrPrepare': () => 'Run now or prepare',

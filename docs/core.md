@@ -108,6 +108,23 @@ workflow validation. Every `ok` entry whose id is shared with another is flagged
 the workflow scan and config for one project, separate from `SessionStore`, and
 emits `workflows` or `config` only when a re-read value differs.
 
+### Autotitle eligibility
+
+`ProjectCatalog.autotitleEnabled()` reports, for display only, whether the `autotitle` plugin is on: `true` when the
+merged `plugins.autotitle` entry exists and its `enabled` is not `false` (the default is `true`; the local layer is
+merged over the project layer), `false` when no layer has the entry or it is disabled, and `null` when an existing
+config file cannot be read, parsed or is not a mapping (an empty file included), or when the effective
+configuration is invalid: a layer that sets `plugins` or `autotitle` to a non-mapping value replaces what the earlier
+layer set, and an omitted key inherits. A later `plugins` mapping without `autotitle` over an invalid
+`plugins` therefore gives `false`. The Prepare title prompt uses it. The CLI decides eligibility:
+
+- Only a fresh run with a non-blank, one-line task gets a generated title. Run now and Next step Run send no title
+  and never rename.
+- A prepared session never does, including Compose in editor: the plugin skips activation and the core rejects the
+  proposal for an explicit title.
+- A rename made before the proposal arrives wins, and an existing generated title is kept.
+- A disabled plugin, a blank task, an agent failure or a rejected proposal gives no title and is not shown.
+
 Evidence: [manifest tests](../src/core/manifest.test.ts),
 [status tests](../src/core/statusReader.test.ts),
 [execution tests](../src/core/executions.test.ts), and

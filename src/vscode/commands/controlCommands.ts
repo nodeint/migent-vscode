@@ -140,7 +140,11 @@ async function prepareWorkflow(
   context: ProjectContext,
   workflow: WorkflowEntry,
 ): Promise<void> {
-  const title = await askTitle(text('prompts.prepareWorkflow', { workflow: workflow.id }));
+  const title = await askTitle(
+    text('prompts.prepareWorkflow', { workflow: workflow.id }),
+    undefined,
+    context.catalog.autotitleEnabled() === true,
+  );
   if (title === undefined) return;
   const prepared = await control.prepare(context, { workflowId: workflow.id, title });
   if (prepared === undefined) return;

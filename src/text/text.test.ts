@@ -263,6 +263,7 @@ const PINS: Record<TextId, Pin> = {
   'prompts.composeInEditor': [undefined, 'Compose in editor'],
   'prompts.enterTask': [undefined, 'Enter a task, or use Compose in editor.'],
   'prompts.sessionTitle': [undefined, 'Session title'],
+  'prompts.sessionTitleAutotitle': [undefined, 'Session title. A prepared session keeps this title: autotitle does not run for it.'],
   'prompts.enterTitle': [undefined, 'Enter a title.'],
   'prompts.newSession': [{'workflow':'<workflow>'}, 'New session · <workflow>'],
   'prompts.runOrPrepare': [undefined, 'Run now or prepare'],

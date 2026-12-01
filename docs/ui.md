@@ -446,3 +446,11 @@ The Session page's Questions tab keeps its own message set because its host vali
 - **Drafts.** A model with the same generation and fingerprint as the shown one keeps the local draft over the host's
   echo; a new generation or fingerprint replaces it. A re-render keeps focus, text selection, scroll and expanded
   context. Ctrl or Cmd with Enter sends only when the Send answers button would be enabled.
+
+## Prepare title prompt
+
+Prepare Session…, New session and New Session from Workflow (Prepare), and Next step Prepare ask for a session title
+in an Input Box that rejects a blank title. When `ProjectCatalog.autotitleEnabled()` is `true` the prompt adds: "A
+prepared session keeps this title: autotitle does not run for it." A disabled or unknown state shows the plain
+prompt. Run Workflow… and Compose in editor show no such prompt or note. See
+[Autotitle eligibility](core.md#autotitle-eligibility).

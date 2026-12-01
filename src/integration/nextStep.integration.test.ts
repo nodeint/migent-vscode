@@ -48,8 +48,12 @@ const childrenOfSource = (env: Env): string[] =>
     .filter((snapshot) => manifestPriorSessionId(snapshot.manifest) === SOURCE)
     .map((snapshot) => snapshot.sessionId);
 
+/** The fixed flags every run line ends with; a title would add an argument here. */
+const RUN_TAIL = ['--max-dispatches', '20', '--progress'];
+
 interface Shown {
   value?: string;
+  note?: boolean;
   labels: string[];
 }
 
@@ -67,8 +71,9 @@ function scriptedUi(
       shown.value = value;
       return Promise.resolve(answers.task);
     },
-    askTitle: (_title, value) => {
+    askTitle: (_title, value, hasNote) => {
       shown.value = value;
+      shown.note = hasNote;
       return Promise.resolve(answers.title);
     },
   };
@@ -144,7 +149,9 @@ const scenarios: Scenario[] = [
       await flow.start(identity);
       assert.equal(shown.labels[0]?.replace(/^\$\([^)]+\) /, ''), 'Open existing session');
       assert.equal(childrenOfSource(env).length, 1, 'opening the existing session created none');
-      assert.equal(argvLog(env).filter((argv) => argv[1] === 'prepare').length, 1);
+      const prepares = argvLog(env).filter((argv) => argv[1] === 'prepare');
+      assert.equal(prepares.length, 1);
+      assert.equal(prepares[0]?.[2], 'Edited task', 'Compose prepares with the first task line as the title');
     },
   },
   {
@@ -162,10 +169,8 @@ const scenarios: Scenario[] = [
       }
       await waitFor('child observed', () => childrenOfSource(env).length > 0);
       assert.equal(childrenOfSource(env).length, 1, 'repeated Run created one session');
-      const run = argvLog(env).filter((argv) => argv[1] === 'run');
-      assert.equal(run.length, 1);
-      assert.deepEqual(run[0]?.slice(0, 6), ['session', 'run', '--workflow', 'probe-target', '--prior', SOURCE]);
-      assert.ok(!run[0]?.includes('--task'), 'the canonical default is not sent as an override');
+      // The fixture logs only session commands: exactly one run, nothing else (no title, rename, prepare or complete).
+      assert.deepEqual(argvLog(env), [['session', 'run', '--workflow', 'probe-target', '--prior', SOURCE, ...RUN_TAIL]]);
       assert.equal(env.project()?.store.snapshot(SOURCE)?.displayState.state, 'completed');
     },
   },
@@ -185,6 +190,42 @@ const scenarios: Scenario[] = [
       const prepare = argvLog(env).find((argv) => argv[1] === 'prepare');
       assert.deepEqual(prepare?.slice(-2), ['--prior', SOURCE]);
       assert.ok(prepare?.includes('Chosen title'), 'Prepare uses the title the user entered');
+    },
+  },
+  {
+    name: 'S3b: Run with an edited task sends --prior and --task, no title and no rename',
+    async run(env) {
+      const identity = await sourceProject(env);
+      const flow = env.api.nextStep;
+      flow.ui = scriptedUi({ action: 'Run now', task: { kind: 'task', text: 'Edited run task' } });
+      await flow.start(identity);
+      await waitFor('child observed', () => childrenOfSource(env).length > 0);
+      assert.deepEqual(argvLog(env), [
+        ['session', 'run', '--workflow', 'probe-target', '--prior', SOURCE, '--task', 'Edited run task', ...RUN_TAIL],
+      ]);
+    },
+  },
+  {
+    name: 'S3b: the Prepare title prompt asks for the autotitle note only when autotitle is enabled',
+    async run(env) {
+      const identity = await sourceProject(env);
+      const flow = env.api.nextStep;
+      const catalog = env.project()?.catalog;
+      assert.ok(catalog);
+      const migent = path.join(env.root, '.migent');
+      const noteFor = async (): Promise<boolean | undefined> => {
+        catalog.reloadConfig();
+        const shown: Shown = { labels: [] };
+        flow.ui = scriptedUi({ action: 'Prepare' }, shown);
+        await flow.start(identity);
+        return shown.note;
+      };
+      fs.writeFileSync(path.join(migent, 'config.yaml'), 'schema_version: 1\nplugins:\n  autotitle: {}\n');
+      assert.equal(await noteFor(), true, 'enabled');
+      fs.writeFileSync(path.join(migent, 'config.local.yaml'), 'plugins:\n  autotitle:\n    enabled: false\n');
+      assert.equal(await noteFor(), false, 'disabled by the local layer');
+      fs.writeFileSync(path.join(migent, 'config.local.yaml'), 'a: [bad\n');
+      assert.equal(await noteFor(), false, 'unknown shows no note');
     },
   },
 ];
