@@ -271,7 +271,7 @@ const scenarios: Scenario[] = [
       assert.equal(child.source.availability, 'retained');
       assert.equal(child.source.provenance.state, 'ok');
       await env.api.session.handle(target, { type: 'intent', intent: 'openHandoffFile', name: 'context_note' });
-      await waitFor('markdown handoff file opened as a preview', isMarkdownPreview);
+      await expectOpens('handoff file opened', path.join(env.root, '.migent', 'sessions', TARGET, 'handoff', '1', 'note.md'));
       await env.api.session.handle(target, { type: 'intent', intent: 'copyValue', kind: 'handoffHash', name: 'context_note' });
       assert.equal(
         await vscode.env.clipboard.readText(),

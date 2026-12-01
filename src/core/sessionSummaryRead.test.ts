@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseSummaryOutput, summaryArgs } from './sessionSummaryRead';
+import { parseSummaryOutput, summaryArgs, summaryFileText } from './sessionSummaryRead';
 
 const summary = { path: 'p', basis_seq: 1, stale: false, text: '# Hi' };
 const row = (id: string, enabled: boolean) => ({ id, version: '1', enabled, advisory: false });
@@ -38,5 +38,18 @@ describe('parseSummaryOutput', () => {
 
   it('keeps nothing else', () => {
     expect(Object.keys(parseSummaryOutput({ summary, plugins: undefined, extra: 1 })).sort()).toEqual(['kind', 'pluginEnabled', 'stale', 'text']);
+  });
+});
+
+describe('summaryFileText', () => {
+  it('drops the marker comment line, as the CLI does', () => {
+    expect(summaryFileText('<!-- migent-summary v1 basis_seq=34 -->\n# Hi\n')).toBe('# Hi\n');
+    expect(summaryFileText('<!-- migent-summary v1 basis_seq=34 -->\r\n# Hi')).toBe('# Hi');
+  });
+
+  it('keeps text without a marker and rejects an empty file', () => {
+    expect(summaryFileText('# Hi')).toBe('# Hi');
+    expect(summaryFileText('<!-- migent-summary v1 basis_seq=1 -->\n  \n')).toBeNull();
+    expect(summaryFileText('')).toBeNull();
   });
 });

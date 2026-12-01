@@ -72,6 +72,8 @@ function resultsInputOf(entry: PageEntry, registry: ProjectRegistry): ResultsInp
 /** Reads the caller already holds: the cached summary digest and the recorded questions. */
 interface OverviewPageExtras {
   digest?: OverviewDigest | null;
+  /** True while the first summary read is still expected, so the page reserves the Summary section. */
+  isDigestLoading?: boolean;
   records?: readonly QuestionEntry[];
 }
 
@@ -82,7 +84,7 @@ interface OverviewPageExtras {
 export function buildOverviewPage(
   entry: PageEntry,
   registry: ProjectRegistry,
-  { digest = null, records = questionRecords(entry, registry) }: OverviewPageExtras = {},
+  { digest = null, isDigestLoading = false, records = questionRecords(entry, registry) }: OverviewPageExtras = {},
 ): SessionPageModel {
   const context = registry.project(entry.project);
   const snapshot = context?.store.snapshot(entry.sessionId);
@@ -91,6 +93,7 @@ export function buildOverviewPage(
     executions: [],
     plan: { kind: 'missing' },
     digest,
+    isDigestLoading,
   };
   if (context !== undefined && snapshot !== undefined) {
     input.executions = listExecutions(input.sessionDirPath);

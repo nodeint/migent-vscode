@@ -322,3 +322,7 @@
   text-decoration: underline;
   cursor: default;
 }
+
+.summary-placeholder {
+  min-height: 8em;
+}
