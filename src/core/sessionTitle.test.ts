@@ -19,6 +19,21 @@ describe('parseTitleRecord', () => {
   );
 });
 
+const GENERATED_RECORD = {
+  title: 'Generated title',
+  updated_at: '2026-01-01T00:00:00.000+00:00',
+  history: [{ title: 'Manifest title', changed_at: '2026-01-01T00:00:00.000+00:00', source: 'manifest' }],
+  source: 'generated',
+  plugin: 'autotitle',
+  invocation_id: '00000000-0000-4000-8000-000000000000',
+};
+
+describe('generated title record', () => {
+  it('reads the title and ignores source, plugin, invocation_id and history', () => {
+    expect(parseTitleRecord(JSON.stringify(GENERATED_RECORD))).toBe('Generated title');
+  });
+});
+
 describe('readTitleOverride', () => {
   it('is null for a missing file and the title for a valid one', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'migent-title-'));
