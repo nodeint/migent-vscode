@@ -93,9 +93,9 @@ function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 }
 
-/** Only `human` is a valid `ask`; anything else reads as none. */
+/** `human` and `never` are the valid `ask` values; anything else reads as omitted. */
 function askValue(value: unknown): WorkflowAsk {
-  return value === 'human' ? 'human' : '';
+  return value === 'human' || value === 'never' ? value : '';
 }
 
 function numberValue(value: unknown): number | null {
@@ -484,13 +484,19 @@ function decisionBody(routes: WorkflowStageForm['decision']): DecisionDraft[] {
   });
 }
 
+/** `ask` is written only when set explicitly, and only a stage with a role takes it. */
+function askBody(stage: WorkflowStageForm): 'human' | 'never' | undefined {
+  return stage.role !== '' && stage.ask !== '' ? stage.ask : undefined;
+}
+
 function stageBody(stage: WorkflowStageForm): WorkflowStageDraft {
   const body: WorkflowStageDraft = { id: stage.id };
   if (stage.description !== '') body.description = stage.description;
   if (stage.role !== '') body.role = stage.role;
   const agent = agentBody(stage);
   if (agent !== undefined) body.agent = agent;
-  if (stage.ask === 'human') body.ask = stage.ask;
+  const ask = askBody(stage);
+  if (ask !== undefined) body.ask = ask;
   if (stage.depends_on.length > 0) body.depends_on = stage.depends_on;
   if (stage.max_revisions !== null) body.max_revisions = stage.max_revisions;
   if (stage.instructions.length > 0) body.instructions = stage.instructions;

@@ -8,6 +8,7 @@ import { isRetentionExempt } from './attention';
 import { probeLock } from './lockProbe';
 import { manifestPriorSessionId } from './manifest';
 import type { SessionChangeEvent } from './model';
+import { sessionTitle } from './sessionPresentation';
 import { nextSessionWindow, SessionStore } from './store';
 import { executionJson, makeProject, syntheticDir } from './testHelpers';
 
@@ -640,5 +641,28 @@ describe('SessionStore numeric ids and title overlay', () => {
     writeFileSync(path.join(dir, 'title.json'), '{"title":"bad\\nline"}');
     s.refreshSession('5');
     expect(s.snapshot('5')?.titleOverride).toBeNull();
+  });
+
+  it('picks up a late generated title.json record and falls back to the manifest title without it', () => {
+    const dir = addSession('6', '2030-01-01T00:00:00.000+00:00', 'title: Manifest title\n');
+    const s = store();
+    s.load();
+    expect(s.snapshot('6')?.titleOverride).toBeNull();
+    expect(sessionTitle(s.snapshot('6')!)).toBe('Manifest title');
+    const events: SessionChangeEvent[] = [];
+    s.onDidChange((event) => events.push(event));
+    const record = {
+      title: 'Generated title',
+      updated_at: '2030-01-01T00:01:00.000+00:00',
+      history: [{ title: 'Manifest title', changed_at: '2030-01-01T00:01:00.000+00:00', source: 'manifest' }],
+      source: 'generated',
+      plugin: 'autotitle',
+      invocation_id: '00000000-0000-4000-8000-000000000000',
+    };
+    writeFileSync(path.join(dir, 'title.json'), JSON.stringify(record));
+    s.refreshSession('6');
+    expect(events).toEqual([expect.objectContaining({ sessionId: '6', kind: 'updated' })]);
+    expect(s.snapshot('6')?.titleOverride).toBe('Generated title');
+    expect(sessionTitle(s.snapshot('6')!)).toBe('Generated title');
   });
 });

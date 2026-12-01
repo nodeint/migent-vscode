@@ -43,9 +43,26 @@ describe('workflow draft against the contract', () => {
     expect(isValid(WorkflowDocumentInput, workflowBodyFromForm(form, WORKFLOW_SCHEMA_VERSION))).toBe(true);
   });
 
-  it('reads an ask other than human as none', () => {
-    const form = workflowFormFromClient({ id: 'p', stages: [{ id: 'a', ask: 'robot' }] });
+  it('reads an ask other than human or never as omitted', () => {
+    const form = workflowFormFromClient({ id: 'p', stages: [{ id: 'a', role: 'r', ask: 'robot' }] });
     expect(form.stages[0].ask).toBe('');
+  });
+
+  it('keeps omitted, human and never apart on a role stage and drops ask without a role', () => {
+    const form = workflowFormFromClient({
+      id: 'p',
+      stages: [
+        { id: 'a', role: 'r' },
+        { id: 'b', role: 'r', ask: 'human' },
+        { id: 'c', role: 'r', ask: 'never' },
+        { id: 'd', ask: 'never' },
+        { id: 'e', ask: 'human' },
+      ],
+    });
+    const body = workflowBodyFromForm(form, WORKFLOW_SCHEMA_VERSION) as { stages: { ask?: string }[] };
+    expect(body.stages.map((stage) => stage.ask)).toEqual([undefined, 'human', 'never', undefined, undefined]);
+    expect(Object.keys(body.stages[0])).not.toContain('ask');
+    expect(isValid(WorkflowDocumentInput, body)).toBe(true);
   });
 
   it('pins the editable schema version to the contract', () => {

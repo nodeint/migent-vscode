@@ -66,7 +66,7 @@ background work; its caller chooses when to scan, refresh, and load details.
 | `manifest.yaml` | Snapshot construction | Read as the contract's `SessionManifest`, a union: the schema 2 member needs `session_id`, `created_at`, `schema_version: 2` and `workflow_id`; the legacy member needs `session_id`, `created_at` and `status`, with `schema_version` absent or 1. A record matching neither is invalid and gives Unknown `invalid-manifest`; an unknown `schema_version` is unsupported (`unsupported-schema`). A wrong-typed optional field is dropped. `session_id`, `prior_session_id` and the handoff `source_session_id` may be quoted strings or unquoted non-negative integers (CLI 0.5.6 ids such as `3`); both read as the decimal string |
 | `status.json` | Snapshot construction | Read as the contract's `SessionStatusFile`: a record without a string `session_id` and `status` is invalid (Unknown `invalid-status`), and a wrong-typed optional field is dropped. Missing is distinct from error; both result in Unknown display state |
 | `session.lock` | Snapshot construction | Uses the lock rules above |
-| `title.json` | Snapshot construction (`titleOverride`); changes refresh the snapshot through the session watcher | The CLI's rename overlay. Missing, unreadable, invalid, empty or multi-line input gives no override; `history` is not read. Only the CLI writes it |
+| `title.json` | Snapshot construction (`titleOverride`); changes refresh the snapshot through the session watcher | The CLI's title overlay, written by a rename or by the autotitle plugin (generated records add `source`, `plugin` and `invocation_id`). It can appear after the session starts; the watcher then refreshes the snapshot and every surface switches from the manifest title without a reload. A prepared session keeps its manifest title until an overlay exists. Missing, unreadable, invalid, empty or multi-line input gives no override; `history`, `source`, `plugin` and `invocation_id` are not read. Only the CLI writes it |
 | `executions/*/execution.json` | Explicit `listExecutions` call by the consumer; the store does not hold it | Missing directory yields an empty list. A record missing a required contract field (`session_id`, `execution_id`, `execution_order`, `stage_id`, `stage_attempt`, `status`, `created_at`) or with a wrong-typed one is omitted (B4); a wrong-typed optional field is dropped. The entry holds the contract record beside the id, order and attempt the extension derives from the directory name |
 | `events.jsonl` | Explicit `EventTail.poll()` by the consumer; the store does not hold it | Open failure yields no events and preserves the offset; a file smaller than the offset resets the tail (see below) |
 | `events.jsonl` (bounded recent read) | `readRecentEvents(file, limit)` on demand by the Overview tab, only while the session is Running | Missing, empty or unreadable input yields no lines; it reads the newest newline-terminated lines and keeps at most `limit` |
@@ -108,6 +108,23 @@ workflow validation. Every `ok` entry whose id is shared with another is flagged
 `duplicate`; no file wins. [ProjectCatalog](../src/core/projectCatalog.ts) holds
 the workflow scan and config for one project, separate from `SessionStore`, and
 emits `workflows` or `config` only when a re-read value differs.
+
+### Autotitle eligibility
+
+`ProjectCatalog.autotitleEnabled()` reports, for display only, whether the `autotitle` plugin is on: `true` when the
+merged `plugins.autotitle` entry exists and its `enabled` is not `false` (the default is `true`; the local layer is
+merged over the project layer), `false` when no layer has the entry or it is disabled, and `null` when an existing
+config file cannot be read, parsed or is not a mapping (an empty file included), or when the effective
+configuration is invalid: a layer that sets `plugins` or `autotitle` to a non-mapping value replaces what the earlier
+layer set, and an omitted key inherits. A later `plugins` mapping without `autotitle` over an invalid
+`plugins` therefore gives `false`. The Prepare title prompt uses it. The CLI decides eligibility:
+
+- Only a fresh run with a non-blank, one-line task gets a generated title. Run now and Next step Run send no title
+  and never rename.
+- A prepared session never does, including Compose in editor: the plugin skips activation and the core rejects the
+  proposal for an explicit title.
+- A rename made before the proposal arrives wins, and an existing generated title is kept.
+- A disabled plugin, a blank task, an agent failure or a rejected proposal gives no title and is not shown.
 
 Evidence: [manifest tests](../src/core/manifest.test.ts),
 [status tests](../src/core/statusReader.test.ts),

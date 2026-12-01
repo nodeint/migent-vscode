@@ -120,7 +120,7 @@ session files in the project, so `control.integration.test.ts` drives the contro
 gate, watcher and store: concurrent Run, Stop then Continue, Prepare then Save & Run, foreign and own locks, and
 gate release after a failed command. Quick Pick and Input Box prompts are not driven.
 
-The fixture CLI models `session show <id> --json [--summary]` of CLI 0.11.0 (its output is checked against the
+The fixture CLI models `session show <id> --json [--summary]` of CLI 0.12.0 (its output is checked against the
 published `SessionSnapshot` contract in `fixtureConformance.test.ts`). Like the real CLI it creates `session.lock`
 only when nobody holds it and removes it afterwards, and it logs each call to `fake-show.log`. It reads
 `plugins/summarizer/summary.md` and the `basis_seq` of `summary.meta.json`, reports `stale` from the events after
@@ -241,9 +241,9 @@ time.
 The fixture CLI implements `session rename` (it writes only `title.json`, takes no lock) and, with
 `MIGENT_FAKE_IDS=numeric`, gives new sessions numeric ids.
 
-### Session drafts and CLI 0.11.0 behavior
+### Session drafts and CLI 0.12.0 behavior
 
-The fixture CLI models 0.11.0 by default. `session prepare` writes an empty `task.md` and a schema 8 `workflow.yaml`.
+The fixture CLI models 0.12.0 by default. `session prepare` writes an empty `task.md` and a schema 8 `workflow.yaml`.
 `session run --session` rejects a draft whose `id` differs from the manifest, or an empty `task.md`, with exit 2
 before writing anything; otherwise it freezes the draft as `workflow.frozen.yaml`. `session continue` keeps the
 frozen copy. `MIGENT_FAKE_PREFLIGHT=fail` makes `session run`

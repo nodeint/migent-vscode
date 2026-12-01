@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import type { ProjectChangeEvent } from './model';
 import { configLocalPath, configPath } from './paths';
-import { type ProjectConfig, readProjectConfig } from './projectConfig';
+import { type ProjectConfig, readAutotitleEnabled, readProjectConfig } from './projectConfig';
 import { Emitter } from './store';
 import {
   isWorkflowFile,
@@ -39,6 +39,7 @@ export class ProjectCatalog {
   #workflows: WorkflowScan = EMPTY_SCAN;
   #config: ProjectConfig = UNLOADED_CONFIG;
   #configStamp: string | null = null;
+  #autotitleEnabled: boolean | null = null;
 
   constructor(projectRoot: string) {
     this.projectRoot = projectRoot;
@@ -54,6 +55,11 @@ export class ProjectCatalog {
 
   public config(): ProjectConfig {
     return this.#config;
+  }
+
+  /** Whether the autotitle plugin is enabled, from both config files; null when they cannot be read. */
+  public autotitleEnabled(): boolean | null {
+    return this.#autotitleEnabled;
   }
 
   /** Full reload of every workflow file and the config. */
@@ -80,9 +86,12 @@ export class ProjectCatalog {
   public reloadConfig(): void {
     const next = readProjectConfig(this.projectRoot);
     const stamp = configStamp(this.projectRoot);
-    if (JSON.stringify(next) === JSON.stringify(this.#config) && stamp === this.#configStamp) return;
+    const autotitle = readAutotitleEnabled(this.projectRoot);
+    const isSame = JSON.stringify(next) === JSON.stringify(this.#config) && stamp === this.#configStamp;
+    if (isSame && autotitle === this.#autotitleEnabled) return;
     this.#config = next;
     this.#configStamp = stamp;
+    this.#autotitleEnabled = autotitle;
     this.#changes.emit({ project: this.projectRoot, kind: 'config' });
   }
 

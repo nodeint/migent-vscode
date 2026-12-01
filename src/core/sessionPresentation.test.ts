@@ -80,6 +80,12 @@ describe('session title precedence', () => {
     expect(sessionLabel(renamed)).toBe('Renamed');
     expect(sessionTooltip(renamed, NOW)).toContain('Renamed');
   });
+
+  it('shows a generated title over the manifest title in the label and tooltip', () => {
+    const generated = { ...withStatus, titleOverride: 'Generated title' };
+    expect(sessionLabel(generated)).toBe('Generated title');
+    expect(sessionTooltip(generated, NOW)).toContain('Generated title');
+  });
 });
 
 describe('numeric and legacy ids side by side', () => {

@@ -291,9 +291,10 @@ const scenarios: Scenario[] = [
         );
         await waitFor('session completed', () => stateOf(env, 'completed') !== undefined);
       });
-      const runs = argvAt(env.root).filter((line) => line[1] === 'run');
-      assert.equal(runs.length, 1, 'exactly one run');
-      assert.ok(runs[0].includes('review') && runs[0].includes('Do the thing'), `workflow and task were sent: ${runs[0].join(' ')}`);
+      // The fixture logs only session commands: exactly one run, nothing else (no title, rename, prepare or complete).
+      assert.deepEqual(argvAt(env.root), [
+        ['session', 'run', '--workflow', 'review', '--task', 'Do the thing', '--max-dispatches', '20', '--progress'],
+      ]);
       assert.equal(stateOf(env, 'completed')?.manifest?.workflow_id, 'review');
     },
   },
