@@ -37,21 +37,38 @@
     return rest !== row.label && rest.replace(/\.[^/.]+$/, '') !== row.label;
   }
 
-  function outputMeta(row) {
-    const meta = [];
-    if (row.state !== 'ok' || pathAddsInfo(row)) meta.push({ text: row.path, mono: true });
-    if (row.stage !== null && row.attempt !== null) meta.push(text.outputs.publishedBy(row.stage, row.attempt));
-    const time = timeNode(row.publishedAt);
-    if (time !== null) meta.push(time);
-    return meta;
+  /** The quiet line under an output's name: its path, which opens the file in its editor. */
+  function outputPath(row) {
+    const path = el('button', row.path, 'ov-up-path');
+    path.type = 'button';
+    if (row.state === 'ok') path.addEventListener('click', () => page.send({ intent: 'openOutput', name: row.key, mode: 'source' }));
+    else path.disabled = true;
+    return path;
   }
 
-  function outputCard(row) {
-    const base = { leading: 'file', title: row.label, meta: outputMeta(row) };
+  /** One output: its name over its path (the path opens the editor). A row that opens ends with Open (the preview for Markdown); one that cannot open, with a warning chip. */
+  function outputRow(row) {
+    const lead = el('span', null, 'ov-up-icon');
+    lead.append(ui.icon('file'));
+    const main = el('span', null, 'ov-up-main');
+    main.append(el('span', row.label, 'ov-up-title'), outputPath(row));
+    const end = row.state === 'ok' ? el('button', text.outputs.open, 'ov-up-open') : ui.chip(text.outputs.state[row.state], { tone: 'warn' });
     if (row.state === 'ok') {
-      return ui.itemCard({ ...base, onClick: () => page.send({ intent: 'openOutput', name: row.key }) });
+      end.type = 'button';
+      end.setAttribute('aria-label', text.outputs.openLabel(row.label));
+      end.addEventListener('click', () => page.send({ intent: 'openOutput', name: row.key }));
     }
-    return ui.itemCard({ ...base, alerts: [ui.chip(text.outputs.state[row.state], { tone: 'warn' })] });
+    const node = el('div', null, 'ov-up-row');
+    node.append(lead, main, end);
+    return node;
+  }
+
+  /** The framed card of Upstream, shared by the rows of Outputs. */
+  function outputCard(rows) {
+    const card = el('div', null, 'ov-up');
+    if (rows.some((row) => row.state !== 'ok')) card.classList.add('ov-up--warn');
+    card.append(...rows.map(outputRow));
+    return card;
   }
 
   function renderOutputs(model) {
@@ -60,7 +77,7 @@
     if (rows.length === 0 && !model.outputs.directoryError) {
       children.push(ui.empty(text.outputs.empty));
     } else if (rows.length > 0) {
-      children.push(ui.stack(rows.map(outputCard), { gap: 'card' }));
+      children.push(outputCard(rows));
     }
     if (model.outputs.directoryError) {
       children.push(ui.alertLine(text.outputs.unreadable(model.outputs.directoryError), { tone: 'error' }));

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Session Overview shows Outputs as one card in the style of Upstream: each file with its path (which opens the
+  text editor) and a Preview action that shows a Markdown output in the Markdown preview.
 - The Session Overview shows the source of a child session as an Upstream section instead of a Details grid: one card
   with the upstream session (View opens it) and the files it handed over, each with a readable name, its path and a
   Ready or warning chip. An upstream that is hidden or not found shows Not retained.

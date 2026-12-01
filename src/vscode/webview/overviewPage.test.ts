@@ -1203,12 +1203,16 @@ describe('Overview page', () => {
         directoryError: null,
       },
     }));
-    const links = page.section('Outputs')?.descendants().filter((node) => node.classList.contains('mg-item-link')) ?? [];
-    expect(links[0]?.querySelector('.mg-mono')).toBeNull();
-    expect(links[0]?.textContent).toContain('draft · attempt 2');
-    expect(links[0]?.attrs['data-tip']).toBeUndefined();
-    expect(links[1]?.querySelector('.mg-mono')?.textContent).toBe('elsewhere/plan.md');
-    for (const link of links) expect((link.children.at(-1) as FakeElement).className).toBe('mg-item-afford');
+    const all = page.section('Outputs')?.descendants() ?? [];
+    const paths = all.filter((node) => node.classList.contains('ov-up-path'));
+    expect(paths.map((node) => node.textContent)).toEqual(['outputs/report.md', 'elsewhere/plan.md']);
+    paths[0]?.click();
+    expect(page.posted.at(-1)).toMatchObject({ intent: 'openOutput', name: 'report', mode: 'source' });
+    const opens = all.filter((node) => node.classList.contains('ov-up-open'));
+    expect(opens.map((node) => node.textContent)).toEqual(['Preview', 'Preview']);
+    opens[0]?.click();
+    expect(page.posted.at(-1)).toMatchObject({ intent: 'openOutput', name: 'report' });
+    expect(page.posted.at(-1)).not.toHaveProperty('mode');
   });
 
 });

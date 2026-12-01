@@ -9,7 +9,7 @@ import type { SessionTab } from '../../core/sessionPageModel';
 import type { WorkflowEntry } from '../../core/workflows';
 import { text } from '../../text';
 import { notify } from '../notices';
-import { openFile } from '../openFile';
+import { openFile, openForReading } from '../openFile';
 import type { ProjectContext, ProjectRegistry } from '../projects';
 import type { Entry, Identity } from './entry';
 
@@ -40,7 +40,8 @@ export async function runResultsIntent(deps: ResultsActionDeps, entry: Entry, in
     case 'openOutput': {
       const file = resolveOutputPath(input, intent.name);
       if (file === null) notify('session.outputNotFound', { name: intent.name });
-      else await openFile(file, text('prompts.fileKindOutput'));
+      else if (intent.mode === 'source') await openFile(file, text('prompts.fileKindOutput'));
+      else await openForReading(file, text('prompts.fileKindOutput'));
       return;
     }
     case 'openHandoffFile': {

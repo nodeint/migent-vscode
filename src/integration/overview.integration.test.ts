@@ -50,6 +50,11 @@ const activeFile = (): string => {
   const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
   return input instanceof vscode.TabInputText ? input.uri.fsPath.toLowerCase() : '';
 };
+/** The tab is a Markdown preview: a webview whose view type is the built-in preview's. */
+const isMarkdownPreview = (): boolean => {
+  const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+  return input instanceof vscode.TabInputWebview && input.viewType.endsWith('markdown.preview');
+};
 const same = (left: string, right: string): boolean => left.toLowerCase() === path.normalize(right).toLowerCase();
 const describeEditors = (): string =>
   `active=${activeFile()} tabs=${vscode.window.tabGroups.all
@@ -230,7 +235,7 @@ const scenarios: Scenario[] = [
       };
 
       await env.api.session.handle(source, { type: 'intent', intent: 'openOutput', name: 'name:note' });
-      await expectOpens('output opened', path.join(env.root, '.migent', 'sessions', SOURCE, 'outputs', 'note.md'));
+      await waitFor('markdown output opened as a preview', isMarkdownPreview);
       await env.api.session.handle(source, { type: 'intent', intent: 'openNextFile' });
       await expectOpens('next.json opened', path.join(env.root, '.migent', 'sessions', SOURCE, 'next.json'));
       await env.api.session.handle(source, { type: 'intent', intent: 'openTargetWorkflow', workflow: 'probe-target' });
@@ -266,7 +271,7 @@ const scenarios: Scenario[] = [
       assert.equal(child.source.availability, 'retained');
       assert.equal(child.source.provenance.state, 'ok');
       await env.api.session.handle(target, { type: 'intent', intent: 'openHandoffFile', name: 'context_note' });
-      await expectOpens('handoff file opened', path.join(env.root, '.migent', 'sessions', TARGET, 'handoff', '1', 'note.md'));
+      await waitFor('markdown handoff file opened as a preview', isMarkdownPreview);
       await env.api.session.handle(target, { type: 'intent', intent: 'copyValue', kind: 'handoffHash', name: 'context_note' });
       assert.equal(
         await vscode.env.clipboard.readText(),

@@ -17,6 +17,14 @@ describe('parseResultsMessage', () => {
       type: 'intent',
       value: { intent: 'openOutput', name: 'note' },
     });
+    expect(parseResultsMessage({ type: 'intent', intent: 'openOutput', name: 'note', mode: 'source' })).toEqual({
+      type: 'intent',
+      value: { intent: 'openOutput', name: 'note', mode: 'source' },
+    });
+    expect(parseResultsMessage({ type: 'intent', intent: 'openOutput', name: 'note', mode: 'x' })).toEqual({
+      type: 'intent',
+      value: { intent: 'openOutput', name: 'note' },
+    });
     expect(parseResultsMessage({ type: 'intent', intent: 'openHandoffFile', name: 'a' })).toEqual({
       type: 'intent',
       value: { intent: 'openHandoffFile', name: 'a' },

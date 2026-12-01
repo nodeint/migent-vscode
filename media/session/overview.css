@@ -224,6 +224,19 @@ button.ov-step-row:hover .ov-step-row-title {
   color: var(--mg-link);
 }
 
+.ov-up-open {
+  font: inherit;
+  padding: 0;
+  color: var(--mg-link);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.ov-up-open:hover {
+  text-decoration: underline;
+}
+
 .ov-up-link:hover .ov-up-afford {
   text-decoration: underline;
 }
