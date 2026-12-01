@@ -848,7 +848,7 @@
     if (settings.pill) head.append(timelinePill(settings.pill));
     if (toggles) {
       const chevron = el('span', null, 'mg-tl-chevron');
-      chevron.append(icon('chevron-down'));
+      chevron.append(icon('chevron-right'));
       head.append(chevron);
     }
     main.append(head);

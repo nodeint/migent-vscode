@@ -735,12 +735,12 @@ describe('UI kit boundaries', () => {
     expect(pill).toContain('max-width: 100%');
     expect(pill).toContain('overflow-wrap: anywhere');
     // A dot is 10px tall and starts 7px below its item (2px row padding, 5px margin): the rail runs from the bottom of
-    // one dot to the top of the next, one row gap (8px) plus 7px below this item.
+    // one dot to the top of the next, one row gap (16px) plus 7px below this item.
     expect(rule('.mg-tl-dot')).toContain('margin-top: 5px');
     expect(rule('.mg-tl-row')).toContain('padding: 2px 4px 2px 0');
     const rail = rule('.mg-tl-item:not(:last-child)::before');
     expect(rail).toContain('top: 17px');
-    expect(rail).toContain('bottom: calc(-1 * (var(--mg-space-2) + 7px))');
+    expect(rail).toContain('bottom: calc(-1 * (var(--mg-space-4) + 7px))');
   });
 
   it('a reference id or hash is a box the layout can cut, so the ellipsis applies in key-value rows too', () => {

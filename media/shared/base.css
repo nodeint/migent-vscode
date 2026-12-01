@@ -1525,7 +1525,7 @@ select.mg-select:disabled {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
-  margin-bottom: var(--mg-space-2);
+  margin-bottom: var(--mg-space-4);
 }
 
 /* The rail joins two dots. A dot sits 7px below its item top (2px row padding, 5px margin) and is 10px tall, so the
@@ -1536,7 +1536,7 @@ select.mg-select:disabled {
   position: absolute;
   left: 9px;
   top: 17px;
-  bottom: calc(-1 * (var(--mg-space-2) + 7px));
+  bottom: calc(-1 * (var(--mg-space-4) + 7px));
   width: 1px;
   background: var(--vscode-editorWidget-border, var(--vscode-panel-border, currentColor));
 }
@@ -1604,7 +1604,9 @@ button.mg-tl-row:focus-visible {
 .mg-tl-main {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
+  line-height: 1.5;
 }
 
 .mg-tl-head {
@@ -1616,6 +1618,11 @@ button.mg-tl-row:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.mg-tl-name {
+  color: var(--vscode-foreground);
+  font-weight: 600;
+}
+
 .mg-tl-number {
   font-family: var(--mg-mono);
   color: var(--mg-muted);
@@ -1624,7 +1631,8 @@ button.mg-tl-row:focus-visible {
 
 .mg-tl-pill {
   padding: 0 var(--mg-space-2);
-  border: 1px solid currentColor;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, currentColor 15%, transparent);
   border-radius: var(--mg-radius-pill);
   font-size: 0.85em;
   line-height: 1.5;
@@ -1639,17 +1647,27 @@ button.mg-tl-row:focus-visible {
 .mg-tl-pill--info { color: var(--mg-info); }
 .mg-tl-pill--muted { color: var(--mg-muted); }
 
-.mg-tl-pill--soft {
-  background: color-mix(in srgb, currentColor 15%, transparent);
+/* A pill is tinted; an error pill that is not soft (Blocked) is an outline instead. */
+.mg-tl-pill--error:not(.mg-tl-pill--soft) {
+  background: transparent;
+  border-color: currentColor;
 }
 
 .mg-tl-chevron {
   display: inline-flex;
   color: var(--mg-muted);
+  opacity: 0.7;
+  transform: scale(0.75);
 }
 
 .mg-tl-item--open .mg-tl-chevron {
-  transform: rotate(180deg);
+  transform: scale(0.75) rotate(90deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mg-tl-chevron {
+    transition: transform 150ms ease;
+  }
 }
 
 .mg-tl-relation {
@@ -1658,7 +1676,10 @@ button.mg-tl-row:focus-visible {
 }
 
 .mg-tl-summary {
-  color: var(--mg-muted);
+  margin-top: var(--mg-space-1);
+  padding-left: var(--mg-space-3);
+  border-left: 2px solid var(--mg-border);
+  color: color-mix(in srgb, var(--mg-fg) 85%, var(--mg-muted));
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1710,8 +1731,11 @@ button.mg-tl-row:focus-visible {
   grid-template-columns: max-content minmax(0, 1fr);
   grid-column: 2 / -1;
   gap: 2px var(--mg-space-3);
-  margin: 2px 0 var(--mg-space-1);
-  padding: 0;
+  margin: var(--mg-space-2) 0 var(--mg-space-1);
+  padding: var(--mg-space-2) var(--mg-space-3);
+  background: color-mix(in srgb, var(--vscode-editor-background, transparent) 80%, black);
+  border: 1px solid var(--mg-border);
+  border-radius: var(--mg-radius-sm);
   user-select: text;
 }
 
