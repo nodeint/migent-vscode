@@ -35,11 +35,6 @@
       recorded: 'Recorded',
     },
 
-    archived: {
-      title: 'Your previous draft (read-only)',
-      line: (id, question, answer) => id + '. ' + question + ' — ' + (answer || 'no answer'),
-    },
-
     footer: {
       reload: 'Load the new questions',
       recheck: 'Check again',

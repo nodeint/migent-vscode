@@ -6,7 +6,7 @@
   const { trackFooter } = window.MigentPage;
   const copy = window.MigentCopy;
   const ui = window.MigentUi;
-  const { el, details, icon } = ui;
+  const { el, icon } = ui;
   const text = window.MigentSessionQuestionsCopy;
   const CONTEXT_CLAMP_LENGTH = 240;
   // The tone of the banner for the batch's state. Anything else is plain information.
@@ -203,12 +203,17 @@
       note: text.question.eyebrow(q.id, model.questions.length, q.selection === 'single'),
       actions: [state],
     });
-    box.className += ' q-card';
+    box.className += ' q-card' + (isRecordedCard(q) ? ' q-card--done' : '');
     box.id = 'card-' + q.id;
     box.setAttribute('role', 'group');
     box.setAttribute('aria-labelledby', 'qt-' + q.id);
-    box.querySelector('.mg-section-title').id = 'qt-' + q.id;
+    const title = box.querySelector('.mg-section-title');
+    title.id = 'qt-' + q.id;
+    const row = box.querySelector('.mg-section-title-row');
+    row.replaceChildren(el('span', q.id, 'mg-badge q-number'), ...row.children);
     const body = box.querySelector('.mg-section-body');
+    body.classList.add('q-card-body');
+    box.querySelector('.mg-section-note').classList.add('q-card-note');
     if (isRecordedCard(q)) {
       body.append(recordedRow(model.recorded[q.id]));
       return box;
@@ -334,13 +339,6 @@
     }
   }
 
-  function archivedSection() {
-    const box = details(text.archived.title, { key: 'archived' });
-    box.querySelector('summary').id = 'archived-summary';
-    box.append(ui.plainList(model.archived.map((item) => text.archived.line(item.id, item.question, item.answer))));
-    return box;
-  }
-
   function footer() {
     const buttons = [];
     const add = (label, type, kind) => {
@@ -386,7 +384,6 @@
     if (status) mount.append(status);
     const cards = model.questions.map(question);
     if (cards.length > 0) mount.append(ui.stack(cards, { gap: 'card' }));
-    if (model.archived) mount.append(archivedSection());
     const actions = footer();
     if (actions) mount.append(actions);
     updateChrome();

@@ -261,11 +261,16 @@ body {
   outline-offset: -1px;
 }
 
-/* A count beside a tab label, such as the questions waiting for answers. */
-.mg-tab-badge {
+/* A count beside a tab label, such as the questions waiting for answers: it asks for attention, so it takes the
+   warning tone, as a warning chip does. Two classes,
+   so it beats `.mg-pill`, which is declared later. */
+.mg-pill.mg-tab-badge {
   margin-left: var(--mg-space-1);
   font-size: 0.8em;
   line-height: 1.5;
+  color: var(--mg-warn);
+  background: color-mix(in srgb, var(--mg-warn) 14%, transparent);
+  border-color: var(--vscode-contrastBorder, transparent);
 }
 
 body.vscode-high-contrast .mg-tab[aria-current='page'],

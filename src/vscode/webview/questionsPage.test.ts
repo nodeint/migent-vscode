@@ -441,11 +441,10 @@ describe('Questions page', () => {
     const page = load();
     const shown = {
       questions: [{ ...question('1'), context: 'x'.repeat(300) }],
-      archived: [{ id: '1', question: 'Old', answer: '' }],
     };
     let revision = 1;
     page.deliver(revision, model(revision, shown));
-    for (const id of ['act-discard', 'ctxbtn-1', 'archived-summary', 'jump-1']) {
+    for (const id of ['act-discard', 'ctxbtn-1', 'jump-1']) {
       const before = page.byId(id);
       before.focus();
       revision += 1;
