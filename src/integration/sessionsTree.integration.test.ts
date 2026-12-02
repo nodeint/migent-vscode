@@ -13,6 +13,7 @@ import { type DeleteError, deleteSession } from '../vscode/commands/deleteSessio
 import { READ_ONLY_DOC_SCHEME } from '../vscode/content/readOnlyDocs';
 import type { TreeNode } from '../vscode/views/nodes';
 import {
+  copyCaptured,
   createdDaysAgo,
   createProject,
   type Env,
@@ -51,11 +52,6 @@ function sessionNode(env: Env, sessionId: string): TreeNode {
 function addSession(root: string, id: string, state: string, extra: Record<string, unknown> = {}, manifestExtra = ''): void {
   write(migentPath(root, 'sessions', id, 'manifest.yaml'), manifest(id, manifestExtra));
   write(migentPath(root, 'sessions', id, 'status.json'), status(state, { workflow_id: 'plan', ...extra }));
-}
-
-function copyCaptured(root: string, fixture: string, id: string): void {
-  const source = path.join(repoRoot(), 'src', 'core', 'fixtures', 'captured', fixture);
-  fs.cpSync(source, migentPath(root, 'sessions', id), { recursive: true });
 }
 
 async function waitForSessions(env: Env, ids: string[]): Promise<void> {

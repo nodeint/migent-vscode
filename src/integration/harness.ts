@@ -110,6 +110,17 @@ export const status = (value: string, extra: Record<string, unknown> = {}): stri
 /** Repository root, found from the bundled test entry (`dist-test/integration/index.js`). */
 export const repoRoot = (): string => path.resolve(__dirname, '..', '..');
 
+/**
+ * Copies a captured CLI sample in as session `id`. The sample's creation date is moved to today, because a
+ * captured date ages out of the Sessions view's 30-day window and the store would then not load the session.
+ */
+export function copyCaptured(root: string, fixture: string, id: string): void {
+  const target = migentPath(root, 'sessions', id);
+  fs.cpSync(path.join(repoRoot(), 'src', 'core', 'fixtures', 'captured', fixture), target, { recursive: true });
+  const manifestFile = path.join(target, 'manifest.yaml');
+  fs.writeFileSync(manifestFile, fs.readFileSync(manifestFile, 'utf8').replace(/^created_at:.*$/mu, `created_at: ${RECENT_CREATED_AT}`));
+}
+
 interface Shared {
   api: MigentApi;
   changes: MigentChange[];

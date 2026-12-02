@@ -12,7 +12,7 @@ import * as vscode from 'vscode';
 import { manifestPriorSessionId } from '../core/manifest';
 import type { TaskInput } from '../vscode/launchPrompts';
 import type { NextStepUi } from '../vscode/nextStep/flow';
-import { createProject, type Env, migentPath, repoRoot, runScenarios, type Scenario, sleep, waitFor, write } from './harness';
+import { copyCaptured, createProject, type Env, migentPath, runScenarios, type Scenario, sleep, waitFor, write } from './harness';
 
 const SOURCE = '00000000-0000-4000-8000-0000000000b1';
 const RUN_MS = 'MIGENT_FAKE_RUN_MS';
@@ -20,11 +20,7 @@ const RUN_MS = 'MIGENT_FAKE_RUN_MS';
 async function sourceProject(env: Env): Promise<{ project: string; sessionId: string; workflow: string }> {
   const { root } = env;
   fs.mkdirSync(migentPath(root, 'sessions'), { recursive: true });
-  fs.cpSync(
-    path.join(repoRoot(), 'src', 'core', 'fixtures', 'captured', 'handoff-source'),
-    migentPath(root, 'sessions', SOURCE),
-    { recursive: true },
-  );
+  copyCaptured(root, 'handoff-source', SOURCE);
   // Earlier suites share this workspace and its argv log.
   fs.rmSync(path.join(root, 'fake-argv.log'), { force: true });
   write(migentPath(root, 'sessions', SOURCE, 'outputs', 'note.md'), 'a note\n');

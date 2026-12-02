@@ -12,13 +12,13 @@ import * as vscode from 'vscode';
 import type { OverviewModel } from '../core/overviewModel';
 import type { TreeNode } from '../vscode/views/nodes';
 import {
+  copyCaptured,
   createProject,
   type Env,
   executionRecord,
   freshLock,
   manifest,
   migentPath,
-  repoRoot,
   runScenarios,
   type Scenario,
   SETTLE_MS,
@@ -60,11 +60,6 @@ const describeEditors = (): string =>
   `active=${activeFile()} tabs=${vscode.window.tabGroups.all
     .flatMap((group) => group.tabs.map((tab) => `${tab.label}${tab.isActive ? '*' : ''}`))
     .join(',')}`;
-
-function copyCaptured(root: string, fixture: string, id: string): void {
-  const source = path.join(repoRoot(), 'src', 'core', 'fixtures', 'captured', fixture);
-  fs.cpSync(source, migentPath(root, 'sessions', id), { recursive: true });
-}
 
 async function handoffProject(env: Env): Promise<void> {
   const { root } = env;
