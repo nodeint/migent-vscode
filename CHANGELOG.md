@@ -6,6 +6,7 @@
   stage meters, a token mix bar with a legend, a provider table and execution cards that show time and cost at the end of
   the head. The partial-cost counts are corrected: an execution with only part of its cost is no longer counted as one that
   reported none.
+  ([#107](https://github.com/nodeint/migent-vscode/pull/107))
 
 ## 0.1.17
 
