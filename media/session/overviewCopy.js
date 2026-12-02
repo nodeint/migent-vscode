@@ -7,7 +7,6 @@
   window.MigentSessionOverviewCopy = {
     summary: {
       title: 'Summary',
-      loading: 'Loading summary…',
       stale: 'The session changed after this summary was written.',
       pluginOff: 'The summarizer plugin is off, so this summary will not update.',
     },

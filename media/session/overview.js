@@ -125,14 +125,8 @@
   function renderDigest(model) {
     const { digest } = model;
     const words = text.summary;
-    if (!digest) {
-      // The first read is still pending: reserve the section so the page does not shift when the summary arrives.
-      if (!model.isDigestLoading) return null;
-      const placeholder = el('div', null, 'summary-placeholder');
-      placeholder.setAttribute('aria-busy', 'true');
-      placeholder.append(el('p', words.loading, 'mg-muted'));
-      return ui.section(words.title, { surface: true, children: [placeholder] });
-    }
+    // Without a summary (including while the first read is pending) the section is hidden.
+    if (!digest) return null;
     const children = [];
     if (digest.stale) children.push(el('p', words.stale, 'mg-muted'));
     if (digest.pluginOff) children.push(el('p', words.pluginOff, 'mg-muted'));
