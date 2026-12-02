@@ -531,6 +531,18 @@ describe('UI kit builders', () => {
     expect(second.open).toBe(true);
   });
 
+  it('collapsibleCard columns: the body lays its blocks out in a grid only when asked', () => {
+    const { ui } = load();
+    const bodyOf = (options: Record<string, unknown>): FakeElement => {
+      const card = call(ui.collapsibleCard, { key: 'card:cols', title: 'plan', body: [], ...options });
+      return card.children[1];
+    };
+    expect(bodyOf({ columns: true }).className).toBe('mg-collapsible-body mg-collapsible-body--columns');
+    expect(bodyOf({}).className).toBe('mg-collapsible-body');
+    const css = readFileSync(path.join(media, 'shared/base.css'), 'utf8');
+    expect(css).toMatch(/\.mg-collapsible-body--columns \{\s+display: grid;/);
+  });
+
   it('collapsibleCard alias keeps the previous head DOM: badge, uncut title, joined summary, tools', () => {
     const { ui } = load();
     const tool = call(ui.iconButton, 'Open', { icon: 'go-to-file', onClick: () => undefined });
@@ -693,6 +705,255 @@ describe('UI kit builders', () => {
     expect(roomy.className).toBe('mg-field mg-field--roomy');
     expect(call(ui.grid, []).className).toBe('mg-field-grid');
     expect(call(ui.grid, [], { density: 'roomy' }).className).toBe('mg-field-grid mg-field-grid--roomy');
+  });
+  describe('chart and layout blocks', () => {
+    const cssRule = () => {
+      const css = readFileSync(path.join(media, 'shared/base.css'), 'utf8');
+      return (selector: string): string => {
+        const start = css.indexOf(`\n${selector} {`);
+        expect(start, selector).toBeGreaterThan(-1);
+        return css.slice(start, css.indexOf('}', start));
+      };
+    };
+    const has = (node: FakeElement, name: string): boolean => node.className.split(' ').includes(name);
+    const all = (root: FakeElement, name: string): FakeElement[] =>
+      root.descendants().filter((node) => has(node, name));
+
+    it('hero: panels with label, value, unit, alerts, a joined sub line and children', () => {
+      const { ui } = load();
+      const chip = call(ui.chip, 'partial', { tone: 'warn' });
+      const bar = call(ui.stackedBar, []);
+      const node = call(ui.hero, [
+        { label: 'Known cost', value: '$1.00', alerts: [chip], sub: ['2 of 3 reported', '', '1 missing'] },
+        { label: 'Wall time', value: '5m', unit: 'first start to last finish', children: [bar] },
+      ]);
+      expect(node.className).toBe('mg-hero');
+      const [cost, wall] = node.children;
+      expect(cost.className).toBe('mg-hero-panel');
+      expect(all(cost, 'mg-hero-label')[0].textContent).toBe('Known cost');
+      expect(all(cost, 'mg-hero-value')[0].textContent).toBe('$1.00');
+      expect(all(cost, 'mg-hero-row')[0].children).toContain(chip);
+      expect(all(cost, 'mg-hero-sub')[0].textContent).toBe('2 of 3 reported · 1 missing');
+      expect(all(cost, 'mg-hero-unit')).toHaveLength(0);
+      expect(all(wall, 'mg-hero-unit')[0].textContent).toBe('first start to last finish');
+      expect(all(wall, 'mg-hero-sub')).toHaveLength(0);
+      expect(wall.children).toContain(bar);
+    });
+
+    it('statTiles: value and note, a zero value, absent note, and warn and error tones', () => {
+      const { ui } = load();
+      const node = call(ui.statTiles, [
+        { label: 'Executions', value: 0, note: 'none' },
+        { label: 'Turns', value: '4' },
+        { label: 'Failures', value: 2, note: 'red', tone: 'error' },
+        { label: 'Verify', value: 1, note: 'uncaptured', tone: 'warn' },
+        { label: 'Odd', value: 1, note: 'x', tone: 'bogus' },
+      ]);
+      expect(node.className).toBe('mg-stat-tiles');
+      const tiles = all(node, 'mg-stat-tile');
+      expect(tiles).toHaveLength(5);
+      expect(all(tiles[0], 'mg-stat-value')[0].textContent).toBe('0');
+      expect(all(tiles[1], 'mg-stat-note')).toHaveLength(0);
+      expect(all(tiles[2], 'mg-stat-note--error')).toHaveLength(1);
+      expect(all(tiles[3], 'mg-stat-note--warn')).toHaveLength(1);
+      expect(all(tiles[4], 'mg-stat-note')[0].className).toBe('mg-stat-note');
+    });
+
+    it('stackedBar: decorative, clamped ratios through CSSOM, closed colors, thin size, empty segments left out', () => {
+      const { ui } = load();
+      const node = call(
+        ui.stackedBar,
+        [
+          { ratio: 0.5, color: 'bar-2' },
+          { ratio: 3, color: 'nope' },
+          { ratio: -1, color: 'bar' },
+          { ratio: 0, color: 'bar' },
+          { ratio: Number.NaN, color: 'bar' },
+          { ratio: 0.25, color: 'muted' },
+        ],
+        { size: 'thin' },
+      );
+      expect(node.className).toBe('mg-stackbar mg-stackbar--thin');
+      expect(node.getAttribute('aria-hidden')).toBe('true');
+      expect(node.children.map((part) => part.className)).toEqual([
+        'mg-stackbar-seg mg-stackbar-seg--bar-2',
+        'mg-stackbar-seg mg-stackbar-seg--bar',
+        'mg-stackbar-seg mg-stackbar-seg--muted',
+      ]);
+      expect(node.children.map((part) => part.style.values['--mg-stack-ratio'])).toEqual(['0.5', '1', '0.25']);
+      expect(node.children.every((part) => part.getAttribute('style') === null)).toBe(true);
+      expect(call(ui.stackedBar, []).className).toBe('mg-stackbar');
+    });
+
+    it('chartLegend: its own class, decorative swatch, unknown color falls back, and the fieldset legend is unchanged', () => {
+      const { ui } = load();
+      const node = call(ui.chartLegend, [
+        { label: 'Input', color: 'bar', value: '10', note: '50%' },
+        { label: 'Other', color: 'zzz', value: '—' },
+      ]);
+      expect(node.className).toBe('mg-chart-legend');
+      expect(node.descendants().some((child) => has(child, 'mg-legend'))).toBe(false);
+      const [first, second] = node.children;
+      const [swatch] = all(first, 'mg-chart-swatch');
+      expect(swatch.className).toBe('mg-chart-swatch mg-chart-swatch--bar');
+      expect(swatch.getAttribute('aria-hidden')).toBe('true');
+      expect(all(first, 'mg-chart-note')[0].textContent).toBe('50%');
+      expect(all(second, 'mg-chart-note')).toHaveLength(0);
+      expect(all(second, 'mg-chart-swatch--bar')).toHaveLength(1);
+      const css = readFileSync(path.join(media, 'shared/base.css'), 'utf8');
+      expect(css).toMatch(/\n\.mg-legend \{/);
+      expect(css).not.toMatch(/\.mg-chart-legend[^{]*\.mg-legend|\.mg-legend[^{]*\.mg-chart-legend/);
+      expect(readFileSync(path.join(media, 'shared/form.js'), 'utf8')).toContain('mg-legend');
+    });
+
+    it('valueTable: three cells per row, mono name, muted value; the CSS shares columns and wraps name and note', () => {
+      const { ui } = load();
+      const node = call(ui.valueTable, [
+        { name: 'claude/opus', mono: true, note: '2 executions', value: '$1.00' },
+        { name: 'other/model', note: '· no cost reported', value: '—', muted: true },
+      ]);
+      expect(node.className).toBe('mg-value-table');
+      const [a, b] = node.children;
+      expect(a.children.map((cell) => cell.className)).toEqual(['mg-value-name mg-mono', 'mg-value-note', 'mg-value-value']);
+      expect(b.children.map((cell) => cell.className)).toEqual(['mg-value-name', 'mg-value-note', 'mg-value-value mg-value-value--muted']);
+      const rule = cssRule();
+      // The table owns the tracks and each row takes them as a subgrid, so one row's value cannot resize the columns
+      // of another row.
+      expect(rule('.mg-value-table')).toContain('grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) max-content');
+      expect(rule('.mg-value-row')).toContain('grid-template-columns: subgrid');
+      expect(rule('.mg-value-row')).toContain('grid-column: 1 / -1');
+      expect(rule('.mg-value-row')).not.toContain('max-content');
+      expect(rule('.mg-value-note')).toContain('overflow-wrap: anywhere');
+      expect(rule('.mg-value-value')).toContain('white-space: nowrap');
+    });
+
+    it('meterList: a bar sized through CSSOM and clamped, none without a ratio, and the chips after the value', () => {
+      const { ui } = load();
+      const chip = call(ui.chip, '2 executions');
+      const node = call(ui.meterList, [
+        { name: 'plan', ratio: 2, value: '1m', chips: [chip] },
+        { name: 'build', ratio: null, value: '—' },
+        { name: 'test', ratio: 0, value: '0s' },
+      ]);
+      expect(node.className).toBe('mg-meters');
+      const [plan, build, test] = node.children;
+      expect(all(plan, 'mg-meter-name')[0].className).toBe('mg-meter-name mg-mono');
+      expect(all(plan, 'mg-meter-bar')[0].getAttribute('aria-hidden')).toBe('true');
+      expect(all(plan, 'mg-meter-fill')[0].style.values['--mg-meter-ratio']).toBe('1');
+      expect(all(plan, 'mg-meter-chips')[0].children).toContain(chip);
+      expect(all(build, 'mg-meter-fill')).toHaveLength(0);
+      expect(all(build, 'mg-meter-bar--none')).toHaveLength(1);
+      expect(all(build, 'mg-meter-chips')).toHaveLength(0);
+      expect(all(test, 'mg-meter-fill')[0].style.values['--mg-meter-ratio']).toBe('0');
+      // The list owns the tracks and each row is a subgrid: equal ratios give equal lengths whatever the time label.
+      const rule = cssRule();
+      expect(rule('.mg-meters')).toContain('grid-template-columns: fit-content(14em) minmax(60px, 1fr) max-content');
+      expect(rule('.mg-meter')).toContain('grid-template-columns: subgrid');
+      expect(rule('.mg-meter')).toContain('grid-column: 1 / -1');
+      expect(rule('.mg-meter')).not.toContain('max-content');
+    });
+
+    it('layout: the hero is one column below 640px, the narrow tracks are shared, and the card heads place their parts', () => {
+      const css = readFileSync(path.join(media, 'shared/base.css'), 'utf8');
+      const rule = cssRule();
+      // Above 640px each panel is its own column; the explicit single column below does not depend on a track minimum.
+      expect(rule('.mg-hero')).toContain('grid-auto-flow: column');
+      expect(rule('.mg-hero')).not.toContain('auto-fit');
+      const narrow = css.slice(css.lastIndexOf('@media (max-width: 640px) {'));
+      const inNarrow = (selector: string): string => {
+        const start = narrow.indexOf(`\n  ${selector} {`);
+        expect(start, selector).toBeGreaterThan(-1);
+        return narrow.slice(start, narrow.indexOf('}', start));
+      };
+      expect(inNarrow('.mg-hero')).toContain('grid-template-columns: minmax(0, 1fr)');
+      expect(inNarrow('.mg-hero')).toContain('grid-auto-flow: row');
+      expect(inNarrow('.mg-meters')).toContain('grid-template-columns: minmax(0, 1fr) max-content');
+      expect(inNarrow('.mg-value-table')).toContain('grid-template-columns: minmax(0, 1fr) max-content');
+      expect(narrow).not.toContain('\n  .mg-meter {');
+      expect(narrow).not.toContain('\n  .mg-value-row {');
+      // A collapsible head with an aside and trailing controls has a track for each, so neither is auto-placed.
+      expect(rule('.mg-collapsible-head--aside.mg-collapsible-head--end')).toContain(
+        'grid-template-columns: auto minmax(0, 1fr) auto auto',
+      );
+      expect(rule('.mg-collapsible-head--aside.mg-collapsible-head--end.mg-collapsible-head--no-lead')).toContain(
+        'grid-template-columns: minmax(0, 1fr) auto auto',
+      );
+      expect(rule('.mg-collapsible-head--end > .mg-collapsible-tools')).toContain('grid-column: -2 / -1');
+      expect(inNarrow('.mg-item-link--aside')).toContain('flex-wrap: wrap');
+      expect(inNarrow('.mg-item-link--aside > .mg-item-aside')).toContain('flex: 1 0 100%');
+      // The title region claims no width of its own, so a long title wraps inside it and the chevron stays on the
+      // first line (checked in headless Chrome at 604px and 834px, with a long title and a trailing status).
+      expect(inNarrow('.mg-item-link--aside > .mg-item-main')).toContain('flex: 1 1 0');
+      expect(inNarrow('.mg-item-link--aside > .mg-item-main')).toContain('min-width: 0');
+    });
+
+    it('stackedBar: segments shrink together, so the gaps of high contrast fit inside the track', () => {
+      const rule = cssRule();
+      expect(rule('.mg-stackbar-seg')).toContain('flex: 0 1 auto');
+      expect(rule('.mg-stackbar-seg')).toContain('min-width: 0');
+      expect(rule('.mg-stackbar')).toContain('gap: 2px');
+      // The bar does not reuse the layout helper `mg-stack`, whose rule adds a margin between its children.
+      const { ui } = load();
+      expect(call(ui.stackedBar, []).className.split(' ')).not.toContain('mg-stack');
+    });
+  });
+
+  describe('card aside', () => {
+    const has = (node: FakeElement, name: string): boolean => node.className.split(' ').includes(name);
+    const find = (root: FakeElement, name: string): FakeElement | undefined =>
+      root.descendants().find((node) => has(node, name));
+
+    it('static: the aside follows the main region and carries a strong value over a muted note', () => {
+      const { ui } = load();
+      const card = call(ui.itemCard, { title: 'Run', aside: { value: '5m', note: '$1.00' } });
+      const [head] = card.children;
+      expect(has(head, 'mg-item-head--aside')).toBe(true);
+      expect(head.children.map((child) => child.className)).toEqual(['mg-item-main', 'mg-item-aside']);
+      expect(find(head, 'mg-item-aside-value')?.textContent).toBe('5m');
+      expect(find(head, 'mg-item-aside-note')?.textContent).toBe('$1.00');
+    });
+
+    it('link: the aside sits inside the button before the chevron and is part of the accessible name', () => {
+      const { ui } = load();
+      const card = call(ui.itemCard, { title: 'Run', summary: ['plan'], aside: { value: '5m', note: '—' }, onClick: () => undefined });
+      const [[button]] = card.children.map((child) => child.children);
+      expect(button.children.map((child) => child.className)).toEqual(['mg-item-main', 'mg-item-aside', 'mg-item-afford']);
+      expect(button.getAttribute('aria-label')).toBe('Run — plan · 5m · —');
+    });
+
+    it('collapsible: the aside follows the main region and refresh redraws it', () => {
+      const { ui } = load();
+      let value = '5m';
+      const card = call(ui.collapsibleCard, {
+        key: 'aside:1',
+        number: 1,
+        title: 'plan',
+        aside: { value, note: '$1.00' },
+        body: [],
+        describe: () => ({ aside: { value, note: '$2.00' } }),
+      });
+      const head = find(card, 'mg-collapsible-head') as FakeElement;
+      expect(has(head, 'mg-collapsible-head--aside')).toBe(true);
+      expect(head.children.map((child) => child.className)).toEqual(['mg-badge', 'mg-collapsible-main', 'mg-item-aside']);
+      value = '6m';
+      (card as unknown as { refresh: () => void }).refresh();
+      const redrawn = find(card, 'mg-collapsible-head') as FakeElement;
+      expect(find(redrawn, 'mg-item-aside-value')?.textContent).toBe('6m');
+      expect(find(redrawn, 'mg-item-aside-note')?.textContent).toBe('$2.00');
+    });
+
+    it('without an aside the head DOM is unchanged in every mode', () => {
+      const { ui } = load();
+      const stat = call(ui.itemCard, { title: 'Run' });
+      expect(stat.children[0].className).toBe('mg-item-head');
+      const link = call(ui.itemCard, { title: 'Run', onClick: () => undefined });
+      expect(link.children[0].children[0].children.map((child) => child.className)).toEqual(['mg-item-main', 'mg-item-afford']);
+      const coll = call(ui.collapsibleCard, { key: 'plain:1', number: 1, title: 'plan', body: [] });
+      const head = find(coll, 'mg-collapsible-head') as FakeElement;
+      expect(head.className).toBe('mg-collapsible-head');
+      expect(find(coll, 'mg-item-aside')).toBeUndefined();
+      expect(call(ui.itemCard, { title: 'Run', aside: {} }).children[0].className).toBe('mg-item-head');
+    });
   });
 });
 

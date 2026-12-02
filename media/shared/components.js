@@ -425,9 +425,25 @@
 
   /** The plain text of a card: its title and metadata, in the same shape as the visible head. */
   function descriptorText(settings, segments, parts) {
-    const detail = segments.length > 0 ? metaText(segments) : parts.join(' · ');
+    const base = segments.length > 0 ? metaText(segments) : parts.join(' · ');
+    const detail = [base, asideText(settings.aside)].filter((part) => part !== '').join(' · ');
     if (settings.title && detail) return settings.title + ' — ' + detail;
     return settings.title || detail;
+  }
+
+  /** The plain text of a card's trailing value slot: its value, then its note. */
+  function asideText(aside) {
+    if (!aside) return '';
+    return [aside.value, aside.note].filter((part) => typeof part === 'string' && part !== '').join(' · ');
+  }
+
+  /** The trailing value slot of a card head: a strong `value` over a muted `note`; null without either. */
+  function asideNode(aside) {
+    if (!aside || (!aside.value && !aside.note)) return null;
+    const node = el('span', null, 'mg-item-aside');
+    if (aside.value) node.append(el('span', aside.value, 'mg-item-aside-value'));
+    if (aside.note) node.append(el('span', aside.note, 'mg-item-aside-note'));
+    return node;
   }
 
   /** The accessible name of a link card: its title and metadata. */
@@ -477,6 +493,8 @@
       const children = [];
       if (leadNode) children.push(leadNode);
       children.push(main);
+      const aside = asideNode(state.aside);
+      if (aside) children.push(aside);
       const endStatus = state.leadStatus ? null : status;
       const trailing = [endStatus, actions, tools].filter(Boolean);
       if (endStatus || (actions && tools)) {
@@ -486,7 +504,11 @@
       } else if (trailing.length > 0) {
         children.push(trailing[0]);
       }
-      head.className = 'mg-collapsible-head' + (leadNode ? '' : ' mg-collapsible-head--no-lead');
+      const ends = children.length > (leadNode ? 1 : 0) + 1 + (aside ? 1 : 0);
+      head.className = 'mg-collapsible-head'
+        + (leadNode ? '' : ' mg-collapsible-head--no-lead')
+        + (aside ? ' mg-collapsible-head--aside' : '')
+        + (aside && ends ? ' mg-collapsible-head--end' : '');
       head.replaceChildren(...children);
     };
     fill(settings);
@@ -496,7 +518,7 @@
       open: settings.open,
       path: settings.path,
     });
-    const body = el('div', null, 'mg-collapsible-body');
+    const body = el('div', null, 'mg-collapsible-body' + (settings.columns ? ' mg-collapsible-body--columns' : ''));
     body.append(...(settings.body || []));
     node.append(body);
     node.refresh = () => {
@@ -514,7 +536,7 @@
    * `number` (index badge) or `leading` (a codicon before the title), `summary` (plain strings joined by ` · `),
    * `meta` (rich segments: strings, `{ text, mono?, tone? }` or kit nodes; replaces `summary`), `status`
    * (`{ icon, tone, text, spin?, compact? }`), `alerts` (warning chips), `tools` (hover-only icon buttons of a
-   * collapsible head), `actions` (always-visible kit buttons of a collapsible head), `tone` (`info`, `warn` or `error` edge), `affordance` (the link mode's trailing icon, default
+   * collapsible head), `actions` (always-visible kit buttons of a collapsible head), `aside` (`{ value, note }`: a right-aligned value slot after the main region in every mode; in link mode it is part of the accessible name), `tone` (`info`, `warn` or `error` edge), `affordance` (the link mode's trailing icon, default
    * `chevron-right`), `key`, `path`, `open`, `leadStatus` (a collapsible head shows its `status` before the title instead of at the end), `describe`/`refresh`
    * (collapsible header redraw).
    */
@@ -534,13 +556,15 @@
     // A static row shows its status at the leading edge, beside the title; a link row keeps it before the chevron.
     const main = itemMain(settings, segments, parts, titleLines, link ? null : status);
     const name = accessibleName(settings, segments, parts);
-    const head = el('div', null, 'mg-item-head' + (link ? '' : lead ? ' mg-item-head--lead' : ''));
+    const aside = asideNode(settings.aside);
+    const head = el('div', null, 'mg-item-head' + (link ? '' : lead ? ' mg-item-head--lead' : '') + (aside && !link ? ' mg-item-head--aside' : ''));
     if (settings.path) head.dataset.path = settings.path;
     if (link) {
-      const button = el('button', null, 'mg-item-link');
+      const button = el('button', null, 'mg-item-link' + (aside ? ' mg-item-link--aside' : ''));
       button.type = 'button';
       if (lead) button.append(lead);
       button.append(main);
+      if (aside) button.append(aside);
       if (status) button.append(status);
       const afford = el('span', null, 'mg-item-afford');
       afford.append(icon(settings.affordance || 'chevron-right'));
@@ -551,6 +575,7 @@
     } else {
       if (lead) head.append(lead);
       head.append(main);
+      if (aside) head.append(aside);
     }
     const node = el('div', null, 'mg-item mg-item--' + (link ? 'link' : 'static') + tone);
     node.append(head);
@@ -561,7 +586,8 @@
    * A collapsible card on top of `itemCard`'s collapsible mode. It never passes `titleLines` or `meta`, so the title
    * stays uncut and the summary stays the plain joined string; the `mg-collapsible*` head and class names are kept
    * for the pages and tests that already depend on them.
-   * `options`: `key`, `number`, `title`, `summary`, `alerts`, `warn`, `open`, `path`, `tools`, `body`, `describe`.
+   * `options`: `key`, `number`, `title`, `summary`, `alerts`, `warn`, `open`, `path`, `tools`, `aside`, `body`, `columns`, `describe`.
+   * `columns` lays the body blocks out in an auto-fit grid (one column when narrow) instead of stacking them.
    */
   function collapsibleCard(options) {
     const settings = { ...(options || {}) };
@@ -898,6 +924,146 @@
     return node;
   };
 
+  // ---------- charts and layout blocks ----------
+
+  // The closed set of chart colors: a name maps to a class, never to a style value. An unknown name is `bar`.
+  const CHART_COLORS = ['bar', 'bar-2', 'bar-3', 'bar-4', 'muted'];
+
+  function chartColor(name) {
+    return CHART_COLORS.includes(name) ? name : 'bar';
+  }
+
+  function clampRatio(value) {
+    return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : null;
+  }
+
+  /**
+   * A card split into panels that stack below 640px. `panels`: `[{ label, value, unit?, alerts?, sub?, children? }]`:
+   * the uppercase `label`, the large `value`, a small muted `unit` after it, `alerts` (nodes after the value), `sub`
+   * (strings joined by a middle dot; empty ones are left out) and `children` (nodes under them, such as a bar).
+   */
+  function hero(panels) {
+    const node = el('div', null, 'mg-hero');
+    for (const panel of panels || []) {
+      const part = el('div', null, 'mg-hero-panel');
+      part.append(el('p', panel.label, 'mg-hero-label'));
+      const row = el('div', null, 'mg-hero-row');
+      row.append(el('span', panel.value, 'mg-hero-value'));
+      if (panel.unit) row.append(el('span', panel.unit, 'mg-hero-unit'));
+      row.append(...(panel.alerts || []));
+      part.append(row);
+      const sub = (panel.sub || []).filter((text) => text !== '');
+      if (sub.length > 0) part.append(el('p', sub.join(' · '), 'mg-hero-sub'));
+      part.append(...(panel.children || []));
+      node.append(part);
+    }
+    return node;
+  }
+
+  /**
+   * An auto-fit grid of stat tiles. `tiles`: `[{ label, value, note?, tone? }]`; `tone` (`warn` or `error`) tones the
+   * note. The page decides how to say "not recorded": a `value` is shown as given, including 0.
+   */
+  function statTiles(tiles) {
+    const node = el('div', null, 'mg-stat-tiles');
+    for (const tile of tiles || []) {
+      const part = el('div', null, 'mg-stat-tile');
+      part.append(el('span', tile.label, 'mg-stat-label'));
+      part.append(el('span', tile.value === undefined || tile.value === null ? '' : String(tile.value), 'mg-stat-value'));
+      if (tile.note) {
+        const tone = tile.tone === 'warn' || tile.tone === 'error' ? ' mg-stat-note--' + tile.tone : '';
+        part.append(el('span', tile.note, 'mg-stat-note' + tone));
+      }
+      node.append(part);
+    }
+    return node;
+  }
+
+  /**
+   * One rounded track of colored segments. `segments`: `[{ ratio, color }]`; `ratio` is clamped to 0-1 and a segment
+   * with no width is left out; `color` is `bar`, `bar-2`, `bar-3`, `bar-4` or `muted` (anything else is `bar`).
+   * `options.size`: `thin` (8px) or the default (12px). The bar is decorative (`aria-hidden`): its numbers sit in a
+   * legend beside it. The width is set through CSSOM (`--mg-stack-ratio`), never a style attribute.
+   */
+  function stackedBar(segments, options) {
+    const node = el('div', null, 'mg-stackbar' + (options && options.size === 'thin' ? ' mg-stackbar--thin' : ''));
+    node.setAttribute('aria-hidden', 'true');
+    for (const segment of segments || []) {
+      const ratio = clampRatio(segment.ratio);
+      if (ratio === null || ratio <= 0) continue;
+      const part = el('span', null, 'mg-stackbar-seg mg-stackbar-seg--' + chartColor(segment.color));
+      part.style.setProperty('--mg-stack-ratio', String(ratio));
+      node.append(part);
+    }
+    return node;
+  }
+
+  /**
+   * The legend of a chart: an auto-fit grid of entries. `items`: `[{ label, color, value, note? }]`. The swatch is
+   * decorative. It is not `mg-legend`, which styles form fieldset legends.
+   */
+  function chartLegend(items) {
+    const node = el('ul', null, 'mg-chart-legend');
+    for (const item of items || []) {
+      const entry = el('li', null, 'mg-chart-entry');
+      const swatch = el('span', null, 'mg-chart-swatch mg-chart-swatch--' + chartColor(item.color));
+      swatch.setAttribute('aria-hidden', 'true');
+      entry.append(swatch, el('span', item.label, 'mg-chart-label'), el('span', item.value, 'mg-chart-value'));
+      if (item.note) entry.append(el('span', item.note, 'mg-chart-note'));
+      node.append(entry);
+    }
+    return node;
+  }
+
+  /**
+   * A list whose rows share three grid columns (name, note, value), so they line up across rows. `rows`:
+   * `[{ name, mono?, note?, value, muted? }]`. Name and note wrap; the value does not; `muted` mutes the value.
+   * Below 640px a row is two lines: the name, then the note and the value.
+   */
+  function valueTable(rows) {
+    const node = el('ul', null, 'mg-value-table');
+    for (const row of rows || []) {
+      const item = el('li', null, 'mg-value-row');
+      item.append(el('span', row.name, 'mg-value-name' + (row.mono ? ' mg-mono' : '')));
+      item.append(el('span', row.note || '', 'mg-value-note'));
+      item.append(el('span', row.value, 'mg-value-value' + (row.muted ? ' mg-value-value--muted' : '')));
+      node.append(item);
+    }
+    return node;
+  }
+
+  /**
+   * A card of meter rows: the name, a bar, the value, then chips. `rows`: `[{ name, ratio?, value, chips? }]`; `name` is
+   * mono, `ratio` (0-1, clamped; null or absent for no bar) sizes the bar through CSSOM (`--mg-meter-ratio`) in one
+   * shared column, so every bar is the same share of the same width, and `chips` are kit `chip` nodes. The bar is
+   * decorative: the value sits beside it.
+   */
+  function meterList(rows) {
+    const node = el('div', null, 'mg-meters');
+    for (const row of rows || []) {
+      const item = el('div', null, 'mg-meter');
+      item.append(el('span', row.name, 'mg-meter-name mg-mono'));
+      const track = el('span', null, 'mg-meter-bar');
+      track.setAttribute('aria-hidden', 'true');
+      const ratio = clampRatio(row.ratio);
+      if (ratio === null) {
+        track.classList.add('mg-meter-bar--none');
+      } else {
+        const fill = el('span', null, 'mg-meter-fill');
+        fill.style.setProperty('--mg-meter-ratio', String(ratio));
+        track.append(fill);
+      }
+      item.append(track, el('span', row.value, 'mg-meter-value'));
+      if ((row.chips || []).length > 0) {
+        const chips = el('span', null, 'mg-meter-chips');
+        chips.append(...row.chips);
+        item.append(chips);
+      }
+      node.append(item);
+    }
+    return node;
+  }
+
   // ---------- sections ----------
 
   /** A section heading: title, an optional count chip, a note (text or a node) and trailing actions. */
@@ -1033,6 +1199,12 @@
     details,
     itemCard,
     timeline,
+    hero,
+    statTiles,
+    stackedBar,
+    chartLegend,
+    valueTable,
+    meterList,
     collapsibleCard,
     menuButton,
     pageTabs,

@@ -23,25 +23,42 @@
 
     costWarning: {
       title: 'Cost is partial.',
-      /** `total` is the number of executions, or null when the record has none. */
-      detail: (missing, total, clients, cost) =>
-        missing +
-        (total === null ? '' : ' of ' + total) +
-        ' executions did not report a cost' +
-        (clients.length > 0 ? ' (' + clients.join(', ') + ')' : '') +
-        ', so ' +
-        cost +
-        ' understates this session.',
+      /** `counts`: `{ total, partial, missing, clients }`. With no partial or missing execution there is no count clause. */
+      detail: (counts, cost) => {
+        const groups = [];
+        if (counts.missing > 0) {
+          groups.push(
+            counts.missing +
+              ' of ' +
+              counts.total +
+              ' executions did not report a cost' +
+              (counts.clients.length > 0 ? ' (' + counts.clients.join(', ') + ')' : ''),
+          );
+        }
+        if (counts.partial > 0) groups.push(counts.partial + ' of ' + counts.total + ' reported only part of their cost');
+        if (groups.length === 0) return cost + ' understates this session.';
+        return groups.join(' and ') + ', so ' + cost + ' understates this session.';
+      },
       uncaptured: (count) => count + ' turn(s) captured no usage at all.',
     },
 
-    /** The totals grid. */
-    stats: {
+    /** The Summary hero: known cost and wall time. */
+    summary: {
       title: 'Summary',
+      knownCost: 'Known cost',
+      partial: 'partial',
+      noExecution: 'No execution ran',
+      reported: (reported, total) => reported + ' of ' + total + ' executions reported',
+      partialCount: (count) => count + ' partial',
+      missingCount: (count, clients) => count + ' missing' + (clients.length > 0 ? ' (' + clients.join(', ') + ')' : ''),
       wallTime: 'Wall time',
       wallNote: 'first start to last finish',
-      activeTime: 'Active time',
-      activeShare: (percent) => percent + '% of wall',
+      active: 'Active',
+      waiting: 'Waiting',
+    },
+
+    /** The stat tiles under the hero. */
+    stats: {
       executions: 'Executions',
       skippedNone: 'no skips',
       skipped: (count) => count + ' skipped',
@@ -53,10 +70,6 @@
       verify: 'Verify',
       redRunsNone: 'no red runs',
       redRuns: (count) => count + ' red run(s)',
-      knownCost: 'Known cost',
-      costPartial: (missing) => 'partial — ' + missing + ' executions missing',
-      costComplete: 'reported by every execution',
-      costNone: 'no execution reported a cost',
       failures: 'Failures',
       failuresNote: (blocked, cancelled) => blocked + ' blocked · ' + cancelled + ' cancelled',
     },
@@ -64,9 +77,9 @@
     stages: {
       title: 'Stages',
       empty: 'No stages recorded.',
-      executions: (count) => count + ' executions',
+      executions: (count) => count + (String(count) === '1' ? ' execution' : ' executions'),
       skipped: (count) => count + ' skipped',
-      revisions: (count) => count + ' revisions',
+      revisions: (count) => count + (count === 1 ? ' revision' : ' revisions'),
       failed: (count) => count + ' failed',
       blocked: (count) => count + ' blocked',
       note: 'Bar length is the wall time spent in that stage across all its attempts. Skipped rows add no time.',
@@ -86,11 +99,15 @@
       providers: 'Providers',
       noProviders: 'No execution ran.',
       noRole: 'No role',
+      ofOutput: (percent) => percent + '% of output',
       provider: {
-        executions: (count) => count + ' executions',
-        noCost: (executions) => executions + ' · no cost reported',
-        cost: (executions, cost) => executions + ' · ' + cost,
-        costWithMissing: (executions, cost, missing) => executions + ' · ' + cost + ' known · ' + missing + ' missing',
+        /** `none`: every execution of the provider is missing its cost. */
+        note: (executions, partial, missing, none) =>
+          executions +
+          (executions === 1 ? ' execution' : ' executions') +
+          (none
+            ? ' · no cost reported'
+            : (partial > 0 ? ' · ' + partial + ' partial' : '') + (missing > 0 ? ' · ' + missing + ' missing' : '')),
       },
     },
 
