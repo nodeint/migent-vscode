@@ -28,6 +28,10 @@
   --mg-error: var(--vscode-list-errorForeground, var(--vscode-errorForeground, var(--vscode-foreground)));
   --mg-info: var(--vscode-charts-blue, var(--vscode-textLink-foreground, var(--vscode-foreground)));
   --mg-bar: var(--vscode-progressBar-background, var(--vscode-textLink-foreground));
+  /* The rest of the chart palette (see docs/ui.md): a chart segment never uses a tone token to mean a state. */
+  --mg-bar-2: var(--vscode-charts-purple, var(--mg-bar));
+  --mg-bar-3: var(--vscode-charts-yellow, var(--mg-warn));
+  --mg-bar-4: var(--vscode-charts-green, var(--mg-ok));
   /* Follow the host's corner radii when it exposes them (recent VS Code); fall back to its current defaults. */
   --mg-radius: var(--vscode-cornerRadius-medium, 6px);
   --mg-radius-sm: var(--vscode-cornerRadius-small, 4px);
@@ -2113,5 +2117,404 @@ button.mg-tl-row:focus-visible {
 
   .mg-section:not(.mg-section--group):not(.mg-section--card) > .mg-section-head > .mg-section-actions {
     width: 100%;
+  }
+}
+
+/* ---------- Charts and layout blocks: hero, stat tiles, stacked bar, chart legend, value table, meters ---------- */
+
+.mg-hero {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  background: var(--mg-surface);
+  border: 1px solid var(--mg-border);
+  border-radius: var(--mg-radius);
+}
+
+.mg-hero-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-space-2);
+  min-width: 0;
+  padding: var(--mg-space-4);
+}
+
+.mg-hero-panel + .mg-hero-panel {
+  border-left: 1px solid var(--mg-border);
+}
+
+.mg-hero-label,
+.mg-stat-label {
+  margin: 0;
+  color: var(--mg-muted);
+  font-size: 0.8em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mg-hero-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--mg-space-1) var(--mg-space-2);
+}
+
+.mg-hero-value {
+  font-size: 1.8em;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-hero-unit,
+.mg-hero-sub {
+  margin: 0;
+  color: var(--mg-muted);
+  font-size: 0.9em;
+}
+
+.mg-stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: var(--mg-space-3);
+  margin-top: var(--mg-space-3);
+}
+
+.mg-stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-space-1);
+  min-width: 0;
+  padding: var(--mg-space-3);
+  background: var(--mg-surface);
+  border: 1px solid var(--mg-border);
+  border-radius: var(--mg-radius);
+}
+
+.mg-stat-value {
+  font-size: 1.4em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-stat-note {
+  color: var(--mg-muted);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+.mg-stat-note--warn {
+  color: var(--mg-warn);
+}
+
+.mg-stat-note--error {
+  color: var(--mg-error);
+}
+
+.mg-stackbar {
+  display: flex;
+  height: 12px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--mg-muted) 25%, transparent);
+  border-radius: var(--mg-radius-pill);
+}
+
+.mg-stackbar--thin {
+  height: 8px;
+}
+
+.mg-stackbar-seg {
+  /* Segments shrink in proportion to their width, so the gaps of high contrast come out of the track and the last
+     segment keeps its share of what is left instead of being clipped. */
+  flex: 0 1 auto;
+  min-width: 0;
+  width: calc(var(--mg-stack-ratio, 0) * 100%);
+  height: 100%;
+}
+
+.mg-stackbar-seg--bar { background: var(--mg-bar); }
+.mg-stackbar-seg--bar-2 { background: var(--mg-bar-2); }
+.mg-stackbar-seg--bar-3 { background: var(--mg-bar-3); }
+.mg-stackbar-seg--bar-4 { background: var(--mg-bar-4); }
+.mg-stackbar-seg--muted { background: var(--mg-muted); }
+
+/* High contrast: the track shows between segments, so neighbors stay apart without relying on color. */
+body.vscode-high-contrast .mg-stackbar,
+body.vscode-high-contrast-light .mg-stackbar {
+  gap: 2px;
+  border: 1px solid var(--mg-border);
+}
+
+.mg-chart-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: var(--mg-space-2) var(--mg-space-4);
+  margin: var(--mg-space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mg-chart-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--mg-space-2);
+  min-width: 0;
+}
+
+.mg-chart-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  align-self: center;
+  border-radius: 2px;
+}
+
+.mg-chart-swatch--bar { background: var(--mg-bar); }
+.mg-chart-swatch--bar-2 { background: var(--mg-bar-2); }
+.mg-chart-swatch--bar-3 { background: var(--mg-bar-3); }
+.mg-chart-swatch--bar-4 { background: var(--mg-bar-4); }
+.mg-chart-swatch--muted { background: var(--mg-muted); }
+
+body.vscode-high-contrast .mg-chart-swatch,
+body.vscode-high-contrast-light .mg-chart-swatch {
+  border: 1px solid var(--mg-border);
+}
+
+.mg-chart-label {
+  color: var(--mg-muted);
+  font-size: 0.9em;
+}
+
+.mg-chart-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-chart-note {
+  flex-basis: 100%;
+  padding-left: calc(10px + var(--mg-space-2));
+  color: var(--mg-muted);
+  font-size: 0.85em;
+}
+
+.mg-value-table {
+  display: grid;
+  /* One set of tracks for the whole table: a row takes them as a subgrid, so a long value in one row widens the value
+     column for every row and the name and note columns line up. */
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) max-content;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mg-value-row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  gap: var(--mg-space-1) var(--mg-space-3);
+  padding: var(--mg-space-2) 0;
+}
+
+.mg-value-row + .mg-value-row {
+  border-top: 1px solid var(--mg-border);
+}
+
+.mg-value-name,
+.mg-value-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mg-value-note {
+  color: var(--mg-muted);
+  font-size: 0.9em;
+}
+
+.mg-value-value {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-value-value--muted {
+  color: var(--mg-muted);
+}
+
+.mg-meters {
+  display: grid;
+  /* One set of tracks for every row (a subgrid each), so a bar is the same share of the same width whatever the time
+     label beside it. */
+  grid-template-columns: minmax(0, 12em) minmax(60px, 1fr) max-content;
+  background: var(--mg-surface);
+  border: 1px solid var(--mg-border);
+  border-radius: var(--mg-radius);
+}
+
+.mg-meter {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--mg-space-1) var(--mg-space-3);
+  padding: var(--mg-space-3);
+}
+
+.mg-meter + .mg-meter {
+  border-top: 1px solid var(--mg-border);
+}
+
+.mg-meter-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mg-meter-bar {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--mg-muted) 25%, transparent);
+  border-radius: var(--mg-radius-pill);
+}
+
+.mg-meter-bar--none {
+  background: transparent;
+}
+
+.mg-meter-fill {
+  display: block;
+  width: calc(var(--mg-meter-ratio, 0) * 100%);
+  height: 100%;
+  background: var(--mg-bar);
+}
+
+.mg-meter-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-meter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--mg-space-1);
+}
+
+/* The trailing value slot of an item card head. */
+.mg-item-aside {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  min-height: var(--mg-btn-height);
+  justify-content: center;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-item-aside-value {
+  font-weight: 600;
+}
+
+.mg-item-aside-note {
+  color: var(--mg-muted);
+  font-size: 0.85em;
+}
+
+.mg-item-head--aside {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.mg-item-head--lead.mg-item-head--aside {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+/* A collapsible head with an aside and a trailing group (status, actions or tools) has one more track, so the aside
+   and the trailing group each keep their own column and never share an auto-placed one. */
+.mg-collapsible-head--aside.mg-collapsible-head--end {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+
+.mg-collapsible-head--aside.mg-collapsible-head--end.mg-collapsible-head--no-lead {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.mg-collapsible-head--end > .mg-item-end,
+.mg-collapsible-head--end > .mg-collapsible-actions,
+.mg-collapsible-head--end > .mg-collapsible-tools {
+  grid-column: -2 / -1;
+}
+
+@media (max-width: 640px) {
+  .mg-hero {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mg-hero-panel + .mg-hero-panel {
+    border-top: 1px solid var(--mg-border);
+    border-left: 0;
+  }
+
+  /* The shared tracks drop the bar to its own line under the name and the value. */
+  .mg-meters {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+
+  .mg-meter-bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .mg-value-table {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+
+  .mg-value-name {
+    grid-column: 1 / -1;
+  }
+
+  /* The aside wraps under the title instead of squeezing it; the trailing group stays on the first row. */
+  .mg-collapsible-head--aside > .mg-item-aside {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .mg-collapsible-head--aside.mg-collapsible-head--no-lead > .mg-item-aside {
+    grid-column: 1 / -1;
+  }
+
+  .mg-collapsible-head--end > .mg-item-end,
+  .mg-collapsible-head--end > .mg-collapsible-actions,
+  .mg-collapsible-head--end > .mg-collapsible-tools {
+    grid-row: 1;
+  }
+
+  .mg-item-head--aside > .mg-item-aside {
+    grid-column: 1 / -1;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  /* A link card stays one button: the aside takes its own line under the title, and the status and the chevron keep
+     the first line, the chevron last. */
+  .mg-item-link--aside {
+    flex-wrap: wrap;
+  }
+
+  /* The title region has no width of its own to claim, so a long title wraps inside it and never takes a flex line:
+     the lead, the title, the status and the chevron stay on the first line and only the aside (a full line) wraps. */
+  .mg-item-link--aside > .mg-item-main {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .mg-item-link--aside > .mg-item-aside {
+    order: 1;
+    flex: 1 0 100%;
+    align-items: flex-start;
+    text-align: left;
   }
 }
