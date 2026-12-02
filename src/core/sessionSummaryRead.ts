@@ -39,3 +39,14 @@ export function parseSummaryOutput(value: unknown): SummaryRead {
   }
   return { kind: 'ok', text: summary.text, stale: summary.stale, pluginEnabled: pluginEnabledOf(value.plugins) };
 }
+
+const MARKER = /^<!--\s*migent-summary\b[^>]*-->\r?\n?/;
+
+/**
+ * The text of `plugins/summarizer/summary.md` as the CLI returns it: without the leading `migent-summary` marker
+ * comment. Used for the instant first paint; the CLI read then supplies `stale` and `pluginEnabled`.
+ */
+export function summaryFileText(content: string): string | null {
+  const text = content.replace(MARKER, '');
+  return text.trim() === '' ? null : text;
+}

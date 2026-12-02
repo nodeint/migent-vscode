@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('vscode', () => ({ workspace: { getConfiguration: () => ({ get: () => ({}) }) } }));
@@ -17,8 +21,14 @@ const OK_LITERAL = { kind: 'ok', launch: { command: 'migent', prefixArgs: [] } }
 const MISSING_LITERAL = { kind: 'missing' };
 const OK_STATE = OK_LITERAL as never;
 const MISSING_STATE = MISSING_LITERAL as never;
-const sessions = { present: true };
-const CONTEXT_LITERAL = { root: '/r', folder: { uri: {} }, store: { snapshot: () => (sessions.present ? {} : undefined) } };
+const sessions = { present: true, root: '/r' };
+const CONTEXT_LITERAL = {
+  get root() {
+    return sessions.root;
+  },
+  folder: { uri: {} },
+  store: { snapshot: () => (sessions.present ? {} : undefined) },
+};
 const CONTEXT = CONTEXT_LITERAL as never;
 
 interface Call {
@@ -129,7 +139,9 @@ describe('SessionSummaries', () => {
     await t.fail();
     expect(t.summaries.digest(target)).toBeNull();
     expect(t.gate.current('p', 's1')).toBeUndefined();
-    expect(t.reposts).not.toHaveBeenCalled();
+    // The first settled read reposts once so the page drops its loading placeholder.
+    expect(t.reposts).toHaveBeenCalledTimes(1);
+    expect(t.summaries.isLoading(target)).toBe(false);
   });
 
   it('treats a missing summary as none', async () => {
@@ -349,14 +361,14 @@ describe('SessionSummaries', () => {
     ['timeout', { kind: 'timeout', detail: 'timed out', stderr: '' }],
     ['parse', { kind: 'parse', detail: 'not json', stderr: '' }],
   ])('a %s failure', (_name, error) => {
-    it('shows nothing, posts nothing, releases the gate and counts once', async () => {
+    it('shows nothing, posts once to drop the placeholder, releases the gate and counts once', async () => {
       const t = setup();
       t.summaries.request(target, 'open');
       expect(t.gate.current('p', 's1')?.phase).toBe('Reading summary');
       t.calls[0].resolve({ kind: 'error', error } as never);
       await vi.advanceTimersByTimeAsync(0);
       expect(t.summaries.digest(target)).toBeNull();
-      expect(t.reposts).not.toHaveBeenCalled();
+      expect(t.reposts).toHaveBeenCalledTimes(1);
       expect(t.gate.current('p', 's1')).toBeUndefined();
       // Two more failures reach the cap of three; a fourth event-only request starts nothing.
       for (let i = 0; i < 2; i++) {
@@ -390,5 +402,27 @@ describe('SessionSummaries', () => {
     t.summaries.request(target, 'refresh');
     await t.succeed();
     expect(t.reposts).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows summary.md at once, then the CLI read replaces it', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'migent-summary-'));
+    try {
+      const dir = path.join(root, '.migent', 'sessions', 's1', 'plugins', 'summarizer');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, 'summary.md'), '<!-- migent-summary v1 basis_seq=1 -->\nHello');
+      sessions.root = root;
+      const t = setup();
+      t.summaries.request(target, 'open');
+      await vi.advanceTimersByTimeAsync(50);
+      await vi.waitFor(() => expect(t.summaries.digest(target)).not.toBeNull());
+      expect(t.summaries.digest(target)).toMatchObject({ stale: false, pluginOff: false });
+      expect(t.reposts).toHaveBeenCalledTimes(1);
+      await t.succeed(0, { ...OK_OUTPUT, summary: { ...OK_OUTPUT.summary, stale: true } });
+      expect(t.summaries.digest(target)).toMatchObject({ stale: true });
+      expect(t.summaries.isLoading(target)).toBe(false);
+    } finally {
+      sessions.root = '/r';
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

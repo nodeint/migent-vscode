@@ -28,7 +28,8 @@ export type SessionAction = (typeof SESSION_ACTIONS)[number];
  * session id), never a path or a command: the host resolves each against fresh data.
  */
 export type ResultsIntent =
-  | { intent: 'openOutput'; name: string }
+  /** `mode: 'source'` opens the file in its editor; without it a Markdown file opens as a preview. */
+  | { intent: 'openOutput'; name: string; mode?: 'source' }
   | { intent: 'openNextFile' }
   | { intent: 'openNextStep'; workflow: string }
   | { intent: 'openManifest' }
@@ -62,12 +63,20 @@ function copyIntent(message: Record<string, unknown>): ResultsIntent | null {
   return null;
 }
 
+/** An open-output intent: by name, and in the editor only when the page asks for the source. */
+function outputIntent(message: Record<string, unknown>): ResultsIntent | null {
+  const name = text(message.name);
+  if (name === null) return null;
+  return message.mode === 'source' ? { intent: 'openOutput', name, mode: 'source' } : { intent: 'openOutput', name };
+}
+
 function intentWith(message: Record<string, unknown>): ResultsIntent | null {
   switch (message.intent) {
     case 'openNextFile':
     case 'openManifest':
       return { intent: message.intent };
     case 'openOutput':
+      return outputIntent(message);
     case 'openHandoffFile': {
       const name = text(message.name);
       return name === null ? null : { intent: message.intent, name };

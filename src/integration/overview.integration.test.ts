@@ -12,13 +12,13 @@ import * as vscode from 'vscode';
 import type { OverviewModel } from '../core/overviewModel';
 import type { TreeNode } from '../vscode/views/nodes';
 import {
+  copyCaptured,
   createProject,
   type Env,
   executionRecord,
   freshLock,
   manifest,
   migentPath,
-  repoRoot,
   runScenarios,
   type Scenario,
   SETTLE_MS,
@@ -50,16 +50,16 @@ const activeFile = (): string => {
   const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
   return input instanceof vscode.TabInputText ? input.uri.fsPath.toLowerCase() : '';
 };
+/** The tab is a Markdown preview: a webview whose view type is the built-in preview's. */
+const isMarkdownPreview = (): boolean => {
+  const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+  return input instanceof vscode.TabInputWebview && input.viewType.endsWith('markdown.preview');
+};
 const same = (left: string, right: string): boolean => left.toLowerCase() === path.normalize(right).toLowerCase();
 const describeEditors = (): string =>
   `active=${activeFile()} tabs=${vscode.window.tabGroups.all
     .flatMap((group) => group.tabs.map((tab) => `${tab.label}${tab.isActive ? '*' : ''}`))
     .join(',')}`;
-
-function copyCaptured(root: string, fixture: string, id: string): void {
-  const source = path.join(repoRoot(), 'src', 'core', 'fixtures', 'captured', fixture);
-  fs.cpSync(source, migentPath(root, 'sessions', id), { recursive: true });
-}
 
 async function handoffProject(env: Env): Promise<void> {
   const { root } = env;
@@ -230,7 +230,7 @@ const scenarios: Scenario[] = [
       };
 
       await env.api.session.handle(source, { type: 'intent', intent: 'openOutput', name: 'name:note' });
-      await expectOpens('output opened', path.join(env.root, '.migent', 'sessions', SOURCE, 'outputs', 'note.md'));
+      await waitFor('markdown output opened as a preview', isMarkdownPreview);
       await env.api.session.handle(source, { type: 'intent', intent: 'openNextFile' });
       await expectOpens('next.json opened', path.join(env.root, '.migent', 'sessions', SOURCE, 'next.json'));
       await env.api.session.handle(source, { type: 'intent', intent: 'openTargetWorkflow', workflow: 'probe-target' });

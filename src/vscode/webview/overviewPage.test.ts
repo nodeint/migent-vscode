@@ -276,13 +276,17 @@ function load() {
 describe('Overview page', () => {
   it('draws Status first, then the results blocks in their fixed order', () => {
     const page = load();
-    page.deliver(pageModel({ nextStep: { kind: 'done' } }));
+    page.deliver(pageModel({
+      summary: summary({ state: 'completed' }),
+      actions: { primary: null, secondary: ['openTask'] },
+      nextStep: { kind: 'done' },
+    }));
 
     expect(page.titles()).toEqual(['Status', 'Outputs', 'Progress']);
     expect(page.doc.root.descendants().filter((node) => node.classList.contains('mg-empty'))).toHaveLength(2);
   });
 
-  it('omits Status when it has no message, details or action', () => {
+  it('omits Status when it has no action', () => {
     const page = load();
     page.deliver(pageModel());
 
@@ -408,11 +412,11 @@ describe('Overview page', () => {
     const page = load();
     page.deliver(pageModel({
       summary: summary({ state: 'unknown', unknownReason: 'missing-status' }),
+      actions: { primary: null, secondary: ['showLog'] },
     }));
 
     const [status] = page.sections();
     expect(status?.textContent).toContain('status.json is missing.');
-    expect(page.statusButtons()).toEqual([]);
   });
 
   it('shows the pending question count and a local-free quota reset time', () => {
@@ -816,6 +820,8 @@ describe('Overview page', () => {
   it('renders Status, Outputs, Next steps and Progress in that order, then Upstream', () => {
     const page = load();
     page.deliver(pageModel({
+      summary: summary({ state: 'completed' }),
+      actions: { primary: null, secondary: ['openTask'] },
       nextStep: { kind: 'run', workflow: 'next-wf' },
       outputs: { rows: [outputRow('report.md')], directoryError: null },
       next: { state: 'ok', detail: null, suggestions: [suggestion()], recommendations: NO_RECOMMENDATIONS },
@@ -850,7 +856,7 @@ describe('Overview page', () => {
 
     it('renders right after Status, with links as titled spans and no markup', () => {
       const page = load();
-      page.deliver(pageModel({ digest: digest(), nextStep: { kind: 'done' } }));
+      page.deliver(pageModel({ digest: digest(), actions: { primary: null, secondary: ['openTask'] }, nextStep: { kind: 'done' } }));
       expect(page.titles().slice(0, 2)).toEqual(['Status', 'Summary']);
       const node = page.section('Summary');
       const all = node?.descendants() ?? [];
@@ -1042,9 +1048,10 @@ describe('Overview page', () => {
   });
 
   it('puts the next action in Status as a line, never a run button', () => {
+    const withLog = { actions: { primary: null, secondary: ['showLog'] } };
     const run = load();
-    run.deliver(pageModel({ nextStep: { kind: 'run', workflow: 'next-wf' } }));
-    expect(run.statusButtons().map((node) => node.textContent)).toEqual([]);
+    run.deliver(pageModel({ ...withLog, nextStep: { kind: 'run', workflow: 'next-wf' } }));
+    expect(run.statusButtons().map((node) => node.textContent)).not.toContain('Run');
 
     expect(run.section('Status')?.textContent).toContain('A next step can run. Start it under Next steps.');
     expect(run.section('Status')?.textContent).not.toContain('No action is available.');
@@ -1056,13 +1063,13 @@ describe('Overview page', () => {
     ];
     for (const [nextStep, line] of lines) {
       const page = load();
-      page.deliver(pageModel({ nextStep }));
+      page.deliver(pageModel({ ...withLog, nextStep }));
       expect(page.section('Status')?.textContent).toContain(line);
-      expect(page.statusButtons().map((node) => node.textContent)).toEqual([]);
+      expect(page.statusButtons().map((node) => node.textContent)).toEqual(['View log']);
     }
   });
 
-  it('draws no in-card badge or note, and no Status when a state has no message, details or action', () => {
+  it('draws no in-card badge or note, and no Status when a state has no action', () => {
     const page = load();
     page.deliver(pageModel({ summary: summary({ state: 'cancelled' }) }));
     expect(page.section('Status')).toBeUndefined();
@@ -1203,12 +1210,16 @@ describe('Overview page', () => {
         directoryError: null,
       },
     }));
-    const links = page.section('Outputs')?.descendants().filter((node) => node.classList.contains('mg-item-link')) ?? [];
-    expect(links[0]?.querySelector('.mg-mono')).toBeNull();
-    expect(links[0]?.textContent).toContain('draft · attempt 2');
-    expect(links[0]?.attrs['data-tip']).toBeUndefined();
-    expect(links[1]?.querySelector('.mg-mono')?.textContent).toBe('elsewhere/plan.md');
-    for (const link of links) expect((link.children.at(-1) as FakeElement).className).toBe('mg-item-afford');
+    const all = page.section('Outputs')?.descendants() ?? [];
+    const paths = all.filter((node) => node.classList.contains('ov-up-path'));
+    expect(paths.map((node) => node.textContent)).toEqual(['outputs/report.md', 'elsewhere/plan.md']);
+    paths[0]?.click();
+    expect(page.posted.at(-1)).toMatchObject({ intent: 'openOutput', name: 'report', mode: 'source' });
+    const opens = all.filter((node) => node.classList.contains('ov-up-open'));
+    expect(opens.map((node) => node.textContent)).toEqual(['Preview', 'Preview']);
+    opens[0]?.click();
+    expect(page.posted.at(-1)).toMatchObject({ intent: 'openOutput', name: 'report' });
+    expect(page.posted.at(-1)).not.toHaveProperty('mode');
   });
 
 });

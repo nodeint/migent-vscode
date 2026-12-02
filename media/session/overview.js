@@ -111,8 +111,9 @@
     const buttons = [];
     if (actions.primary !== null) buttons.push(actionButton(actions.primary, 'primary'));
     for (const name of actions.secondary) buttons.push(actionButton(name, 'secondary'));
-    if (buttons.length > 0) children.push(ui.actions(buttons));
-    if (children.length === 0) return null;
+    // A Status card with nothing to act on only repeats the header, so it is hidden.
+    if (buttons.length === 0) return null;
+    children.push(ui.actions(buttons));
     return ui.section(text.status.title, {
       surface: true,
       accent: accentOf(summary.state),
@@ -123,13 +124,14 @@
   /** The stored session summary, after Status; absent without one. Notes say Stale and plugin off. */
   function renderDigest(model) {
     const { digest } = model;
-    if (!digest) return null;
     const words = text.summary;
+    // Without a summary (including while the first read is pending) the section is hidden.
+    if (!digest) return null;
     const children = [];
     if (digest.stale) children.push(el('p', words.stale, 'mg-muted'));
     if (digest.pluginOff) children.push(el('p', words.pluginOff, 'mg-muted'));
     children.push(window.MigentSessionSummary.render(digest.blocks));
-    return ui.section(words.title, { note: words.note, surface: true, children });
+    return ui.section(words.title, { surface: true, children });
   }
 
   function render(root, model, host) {

@@ -10,6 +10,9 @@
       title: 'Outputs',
       note: 'Files this session published.',
       empty: 'No published outputs.',
+      /** The action word at the end of an output row: a Markdown file opens as a preview, any other file in its editor. */
+      open: 'Preview',
+      openLabel: (name) => 'Preview ' + name,
       unreadable: (error) => 'Cannot read outputs/ (' + error + ')',
       /** Which execution published an output. */
       publishedBy: (stage, attempt) => stage + ' · attempt ' + attempt,

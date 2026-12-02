@@ -26,6 +26,8 @@ export interface OverviewDigest {
 export type OverviewModel = ResultsModel & {
   /** The summarizer's stored summary; null when none is shown. */
   digest: OverviewDigest | null;
+  /** True while the first summary read is pending; the page reserves the Summary section meanwhile. */
+  isDigestLoading: boolean;
   summary: SessionSummary;
   progress: SessionProgress;
   actions: OverviewActions;
@@ -70,6 +72,8 @@ export interface OverviewInput extends ResultsInput {
   inputs?: ReadonlyMap<string, HumanInputFact>;
   /** The cached summary read; the host passes none when nothing is shown. */
   digest?: OverviewDigest | null;
+  /** Whether the first summary read is still expected. */
+  isDigestLoading?: boolean;
   /** The recorded questions (`questions.json`); the Status card counts those still pending. */
   questions?: readonly QuestionEntry[];
 }
@@ -85,6 +89,7 @@ export function buildOverviewModel(input: OverviewInput): OverviewModel {
     return {
       ...base,
       digest: null,
+      isDigestLoading: false,
       summary: NO_SESSION_SUMMARY,
       progress: { kind: 'empty' },
       actions: { primary: null, secondary: [] },
@@ -96,6 +101,7 @@ export function buildOverviewModel(input: OverviewInput): OverviewModel {
   return {
     ...base,
     digest: input.digest ?? null,
+    isDigestLoading: input.isDigestLoading ?? false,
     summary,
     progress: buildProgress({
       executions: input.executions,

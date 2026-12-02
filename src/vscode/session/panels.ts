@@ -331,7 +331,11 @@ export class SessionPanels implements vscode.Disposable, ActiveTarget {
         {
           // One read of the question history feeds both the Status count and the Questions tab availability.
           const records = questionRecords(entry, this.#registry);
-          const model = buildOverviewPage(entry, this.#registry, { digest: this.#summaries.digest(entry), records });
+          const model = buildOverviewPage(entry, this.#registry, {
+            digest: this.#summaries.digest(entry),
+            isDigestLoading: this.#summaries.isLoading(entry),
+            records,
+          });
           entry.publish(this.#withQuestions(entry, model, attemptsOf(entry, this.#registry, records)), isForced);
         }
         if (isOpen) this.#summaries.request(entry, 'open');

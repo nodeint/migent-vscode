@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises';
+import * as path from 'node:path';
+
 import * as vscode from 'vscode';
 
 import { invokeJson } from '../../cli/invoke';
@@ -5,7 +8,8 @@ import type { LaunchSpec } from '../../cli/locate';
 import { markdownBlocks } from '../../core/markdownBlocks';
 import type { OperationGate } from '../../core/operationGate';
 import type { OverviewDigest } from '../../core/overviewModel';
-import { parseSummaryOutput, summaryArgs, type SummaryRead } from '../../core/sessionSummaryRead';
+import { sessionDir,SUMMARIZER_PLUGIN_DIRNAME } from '../../core/paths';
+import { parseSummaryOutput, summaryArgs, summaryFileText, type SummaryRead } from '../../core/sessionSummaryRead';
 import type { CapabilityService } from '../capability';
 import type { MigentChange } from '../changes';
 import type { ProjectContext, ProjectRegistry } from '../projects';
@@ -45,6 +49,10 @@ type Pending = null | 'events' | 'explicit';
 interface State {
   target: SummaryTarget;
   digest: OverviewDigest | null;
+  /** True once a read has finished, whatever its outcome. */
+  isSettled: boolean;
+  /** A first paint from `summary.md` is being read. */
+  isPreloading: boolean;
   inFlight: boolean;
   pending: Pending;
   failures: number;
@@ -91,9 +99,15 @@ export class SessionSummaries {
     return this.#states.get(keyOf(target))?.digest ?? null;
   }
 
+  /** Whether a first read is still expected: the CLI is usable and no read has settled yet. */
+  public isLoading(target: SummaryTarget): boolean {
+    return this.#isUsable && this.#states.get(keyOf(target))?.isSettled !== true;
+  }
+
   /** Ask for a read. Triggers during a read only update the pending request. */
   public request(target: SummaryTarget, source: SummarySource): void {
     const state = this.#state(target);
+    if (!state.isSettled && state.digest === null && !state.isPreloading) void this.#preload(state);
     if (source === 'events') {
       if (state.pending !== 'explicit') state.pending = 'events';
     } else {
@@ -116,6 +130,7 @@ export class SessionSummaries {
         state.failures = 0;
         const isHadDigest = state.digest !== null;
         state.digest = null;
+        state.isSettled = false;
         if (isHadDigest && this.#isShown(state.target)) this.#host.repost(state.target);
       } else if (this.#isShown(state.target)) {
         this.request(state.target, 'capability');
@@ -174,6 +189,29 @@ export class SessionSummaries {
     }
   }
 
+  /**
+   * First paint: read `summary.md` directly so the text shows at once. The CLI read that follows replaces it with the
+   * same text plus `stale` and `pluginOff`. Ignored once a read has settled or the page is gone.
+   */
+  async #preload(state: State): Promise<void> {
+    const context = this.#host.registry.project(state.target.project);
+    if (context === undefined) return;
+    state.isPreloading = true;
+    const dir = sessionDir(context.root, state.target.sessionId);
+    const file = path.join(dir, 'plugins', SUMMARIZER_PLUGIN_DIRNAME, 'summary.md');
+    let text: string | null;
+    try {
+      text = summaryFileText(await readFile(file, 'utf8'));
+    } catch {
+      text = null;
+    }
+    state.isPreloading = false;
+    if (text === null || state.isSettled || state.digest !== null) return;
+    if (this.#states.get(keyOf(state.target)) !== state) return;
+    state.digest = { stale: false, pluginOff: false, blocks: markdownBlocks(text) };
+    if (this.#isShown(state.target)) this.#host.repost(state.target);
+  }
+
   #isShown(target: SummaryTarget): boolean {
     const isSame = (shown: SummaryTarget): boolean =>
       shown.project === target.project && shown.sessionId === target.sessionId;
@@ -184,7 +222,17 @@ export class SessionSummaries {
     const key = keyOf(target);
     let state = this.#states.get(key);
     if (state === undefined) {
-      state = { target, digest: null, inFlight: false, pending: null, failures: 0, lastStart: null, timer: null };
+      state = {
+        target,
+        digest: null,
+        isSettled: false,
+        isPreloading: false,
+        inFlight: false,
+        pending: null,
+        failures: 0,
+        lastStart: null,
+        timer: null,
+      };
       this.#states.set(key, state);
     }
     return state;
@@ -270,7 +318,8 @@ export class SessionSummaries {
     if (read === 'error') state.failures += 1;
     else state.failures = 0;
     const next = read === 'error' ? null : digestOf(read);
-    const isChanged = JSON.stringify(next) !== JSON.stringify(state.digest);
+    const isChanged = !state.isSettled || JSON.stringify(next) !== JSON.stringify(state.digest);
+    state.isSettled = true;
     state.digest = next;
     if (isChanged && this.#isShown(state.target)) this.#host.repost(state.target);
   }

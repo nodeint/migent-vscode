@@ -42,7 +42,7 @@ const scenarios: Scenario[] = [
         assert.equal(digest?.blocks[0]?.type, 'heading');
         const id = identityOf(project);
         const rendered = renderModel(env.api.session.lastModel(id), env.api.session.revision(id));
-        assert.deepEqual(rendered.titles().slice(0, 2), ['Status', 'Summary'], 'Summary renders right after Status');
+        assert.equal(rendered.titles()[0], 'Summary', 'Summary renders first: Status is hidden without actions');
         await sleep(4500);
         const calls = showCalls(env);
         assert.equal(calls.length, 1, `one read for the opening, none from the read's lock events (${JSON.stringify(calls.map((call) => call.at - (calls[0]?.at ?? 0)))})`);
@@ -69,8 +69,7 @@ const scenarios: Scenario[] = [
           const id = identityOf(project);
           const titles = renderModel(env.api.session.lastModel(id), env.api.session.revision(id)).titles();
           assert.ok(!titles.includes('Summary'), `no Summary section is rendered (${titles.join(', ')})`);
-          assert.deepEqual(titles.slice(0, 1), ['Status'], 'Status still renders first');
-          assert.ok(titles.includes('Progress'), 'the other sections still render');
+                    assert.ok(titles.includes('Progress'), 'the other sections still render');
           assert.deepEqual(shown, [], 'no notification of any kind');
         },
       );
