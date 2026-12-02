@@ -37,6 +37,12 @@ class FakeElement {
   public selectionDirection = 'none';
   public offsetHeight = 0;
   public parentElement: FakeElement | null = null;
+  public readonly style: { values: Record<string, string>; setProperty: (name: string, value: string) => void } = {
+    values: {},
+    setProperty(name: string, value: string): void {
+      this.values[name] = value;
+    },
+  };
   public readonly classList = {
     add: (...names: string[]): void => {
       const current = new Set(this.className.split(' ').filter(Boolean));

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The Session Metrics tab is redesigned: a Summary with the known cost and the active and waiting split, stat tiles,
+  stage meters, a token mix bar with a legend, a provider table and execution cards that show time and cost at the end of
+  the head. The partial-cost counts are corrected: an execution with only part of its cost is no longer counted as one that
+  reported none.
+
 ## 0.1.17
 
 - The Session Overview hides the Status card when it has no action. The Summary section stays hidden until a summary is

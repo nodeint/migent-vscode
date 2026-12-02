@@ -1,6 +1,6 @@
 // Metrics tab of the Session page. Read-only: it renders the model the extension posts and sends intents that carry
 // identity only (a closed action name), never a path, a command or argv. Every string is set with
-// textContent; bars are <progress> elements sized through properties. The shared helpers in
+// textContent; bars are kit components sized through CSSOM. The shared helpers in
 // media/shared load first (see docs/ui.md).
 (function () {
   'use strict';
@@ -77,11 +77,26 @@
     return execution.status === 'skipped';
   }
 
-  /** Executions that ran but did not report a cost. Skipped rows never ran, so they are not counted. */
-  function missingCostExecutions(metrics) {
-    return metrics.executions.filter(
-      (execution) => !isSkipped(execution) && isNumber(execution.usageMissing.costUsd) && execution.usageMissing.costUsd > 0,
-    );
+  /**
+   * One cost classification, shared by the banner, the Summary and the provider notes. Skipped executions never ran:
+   * they are outside the denominator. Each execution that ran is reported, partial (a cost with missing turns) or
+   * missing (no cost), so the three counts add up to `total`.
+   */
+  function costClass(execution) {
+    if (!isNumber(execution.usage.costUsd)) return 'missing';
+    return isNumber(execution.usageMissing.costUsd) && execution.usageMissing.costUsd > 0 ? 'partial' : 'reported';
+  }
+
+  function costCounts(metrics) {
+    const ran = metrics.executions.filter((execution) => !isSkipped(execution));
+    const missing = ran.filter((execution) => costClass(execution) === 'missing');
+    return {
+      total: ran.length,
+      reported: ran.filter((execution) => costClass(execution) === 'reported').length,
+      partial: ran.filter((execution) => costClass(execution) === 'partial').length,
+      missing: missing.length,
+      clients: [...new Set(missing.map((execution) => execution.client).filter((name) => name))],
+    };
   }
 
   function costWarning(metrics) {
@@ -90,22 +105,10 @@
     if (totals.costPartial !== true && !uncaptured) return null;
     const lines = [];
     if (totals.costPartial === true) {
-      const missing = missingCostExecutions(metrics);
-      const clients = [...new Set(missing.map((execution) => execution.client).filter((name) => name))];
-      const total = isNumber(totals.executions) ? totals.executions : null;
-      lines.push(text.costWarning.title, text.costWarning.detail(missing.length, total, clients, money(totals.usage.costUsd)));
+      lines.push(text.costWarning.title, text.costWarning.detail(costCounts(metrics), money(totals.usage.costUsd)));
     }
     if (uncaptured) lines.push({ text: text.costWarning.uncaptured(totals.uncapturedTurns), className: 'mg-warn' });
     return ui.banner({ tone: 'warn', lines });
-  }
-
-  function stat(label, value, note, tone) {
-    const cell = el('div', null, 'metrics-stat');
-    cell.append(el('dt', label));
-    const valueNode = el('dd', value);
-    if (note) valueNode.append(el('span', note, 'metrics-note' + (tone ? ' metrics-note--' + tone : '')));
-    cell.append(valueNode);
-    return cell;
   }
 
   /** A note for a counter: a zero claim only for an explicit 0, "not recorded" for an absent value. */
@@ -114,85 +117,135 @@
     return value > 0 ? some(value) : zeroText;
   }
 
-  function renderStats(metrics) {
+  function isPositive(value) {
+    return isNumber(value) && value > 0;
+  }
+
+  /** Active over wall, or null unless both are known, active is not negative, wall is above 0 and active <= wall. */
+  function activeShare(totals) {
+    const active = totals.activeSeconds;
+    const wall = totals.wallSeconds;
+    if (!isNumber(active) || !isNumber(wall) || active < 0 || wall <= 0 || active > wall) return null;
+    return active / wall;
+  }
+
+  function costPanel(metrics) {
     const t = metrics.totals;
-    const grid = el('dl', null, 'metrics-stats');
-    const hasActiveShare = isNumber(t.activeSeconds) && isNumber(t.wallSeconds) && t.wallSeconds > 0;
-    const missingCount = missingCostExecutions(metrics).length;
-    const skipped = counted(t.skipped, text.stats.skippedNone, text.stats.skipped);
-    const uncaptured = counted(t.uncapturedTurns, text.stats.uncapturedNone, text.stats.uncaptured);
-    const verifyRed = isNumber(t.verifyRed) && t.verifyRed > 0;
-    let costNote = text.notRecorded;
-    if (t.costPartial === true) costNote = text.stats.costPartial(missingCount);
-    else if (t.costPartial === false) costNote = isNumber(t.usage.costUsd) ? text.stats.costComplete : text.stats.costNone;
-    grid.append(
-      stat(text.stats.wallTime, formatSeconds(t.wallSeconds), text.stats.wallNote),
-      stat(
-        text.stats.activeTime,
-        formatSeconds(t.activeSeconds),
-        hasActiveShare ? text.stats.activeShare(Math.round((t.activeSeconds / t.wallSeconds) * PERCENT)) : null,
-      ),
-      stat(text.stats.executions, count(t.executions), skipped),
-      stat(text.stats.turns, count(t.turns), uncaptured),
-      stat(text.stats.revisions, count(t.revisions), text.stats.revisionsNote),
-      stat(
-        text.stats.verify,
-        formatSeconds(t.verifySeconds),
-        verifyRed ? text.stats.redRuns(t.verifyRed) : counted(t.verifyRed, text.stats.redRunsNone, text.stats.redRuns),
-        verifyRed ? 'warn' : null,
-      ),
-      stat(text.stats.knownCost, money(t.usage.costUsd), costNote, t.costPartial === true ? 'warn' : null),
-      stat(
-        text.stats.failures,
-        count(t.failedExecutions),
-        text.stats.failuresNote(count(t.blocked), count(t.cancelled)),
-        isNumber(t.failedExecutions) && t.failedExecutions > 0 ? 'warn' : null,
-      ),
-    );
-    return ui.section(text.stats.title, { surface: true, children: [grid] });
+    const counts = costCounts(metrics);
+    const sub = [];
+    if (counts.total === 0) {
+      sub.push(text.summary.noExecution);
+    } else {
+      sub.push(text.summary.reported(counts.reported, counts.total));
+      if (counts.partial > 0) sub.push(text.summary.partialCount(counts.partial));
+      if (counts.missing > 0) sub.push(text.summary.missingCount(counts.missing, counts.clients));
+    }
+    return {
+      label: text.summary.knownCost,
+      value: money(t.usage.costUsd),
+      alerts: t.costPartial === true ? [ui.chip(text.summary.partial, { tone: 'warn' })] : [],
+      sub,
+    };
   }
 
-  /** A bar showing `value` out of `max`. It is decorative: the number is always shown as text beside it. */
-  function bar(value, max, isQuiet) {
-    const node = el('progress', null, 'metrics-bar' + (isQuiet ? ' metrics-bar--quiet' : ''));
-    node.max = max;
-    node.value = value;
-    node.setAttribute('aria-hidden', 'true');
-    return node;
+  function wallPanel(metrics) {
+    const t = metrics.totals;
+    const share = activeShare(t);
+    const active = isNumber(t.activeSeconds) && t.activeSeconds >= 0 ? t.activeSeconds : null;
+    const legend = [
+      {
+        label: text.summary.active,
+        color: 'bar',
+        value: formatSeconds(active),
+        note: share === null ? null : text.summary.activeShare(Math.round(share * PERCENT)),
+      },
+    ];
+    if (share !== null) {
+      legend.push({ label: text.summary.waiting, color: 'muted', value: formatSeconds(t.wallSeconds - t.activeSeconds) });
+    }
+    const children = [];
+    if (share !== null) children.push(ui.stackedBar([{ ratio: share, color: 'bar' }], { size: 'thin' }));
+    children.push(ui.chartLegend(legend));
+    return { label: text.summary.wallTime, value: formatSeconds(t.wallSeconds), unit: text.summary.wallNote, children };
   }
 
+  function tiles(metrics) {
+    const t = metrics.totals;
+    const verifyRed = isPositive(t.verifyRed);
+    return [
+      { label: text.stats.executions, value: count(t.executions), note: counted(t.skipped, text.stats.skippedNone, text.stats.skipped) },
+      {
+        label: text.stats.turns,
+        value: count(t.turns),
+        note: counted(t.uncapturedTurns, text.stats.uncapturedNone, text.stats.uncaptured),
+        tone: isPositive(t.uncapturedTurns) ? 'warn' : null,
+      },
+      { label: text.stats.revisions, value: count(t.revisions), note: text.stats.revisionsNote },
+      {
+        label: text.stats.verify,
+        value: formatSeconds(t.verifySeconds),
+        note: counted(t.verifyRed, text.stats.redRunsNone, text.stats.redRuns),
+        tone: verifyRed ? 'warn' : null,
+      },
+      {
+        label: text.stats.failures,
+        value: count(t.failedExecutions),
+        note: text.stats.failuresNote(count(t.blocked), count(t.cancelled)),
+        tone: isPositive(t.failedExecutions) ? 'error' : null,
+      },
+    ];
+  }
+
+  function renderSummary(metrics) {
+    return ui.section(text.summary.title, {
+      children: [ui.hero([costPanel(metrics), wallPanel(metrics)]), ui.statTiles(tiles(metrics))],
+    });
+  }
+
+  /** Wall time of a stage: the sum over its executions that ran; null when none is known. */
   function stageSeconds(metrics, stageId) {
     let known = null;
     for (const execution of metrics.executions) {
-      if (execution.stageId !== stageId || !isNumber(execution.wallSeconds)) continue;
+      if (execution.stageId !== stageId || isSkipped(execution) || !isNumber(execution.wallSeconds)) continue;
       known = (known === null ? 0 : known) + execution.wallSeconds;
     }
     return known;
+  }
+
+  function stageChips(stage) {
+    const chips = [ui.chip(text.stages.executions(count(stage.executions)))];
+    if (isPositive(stage.skipped)) chips.push(ui.chip(text.stages.skipped(stage.skipped)));
+    if (isPositive(stage.revisions)) chips.push(ui.chip(text.stages.revisions(stage.revisions), { tone: 'warn' }));
+    if (isPositive(stage.failed)) chips.push(ui.chip(text.stages.failed(stage.failed), { tone: 'error' }));
+    if (isPositive(stage.blocked)) chips.push(ui.chip(text.stages.blocked(stage.blocked), { tone: 'error' }));
+    return chips;
   }
 
   function renderStages(metrics) {
     if (metrics.stages.length === 0) return ui.section(text.stages.title, { children: [ui.empty(text.stages.empty)] });
     const seconds = metrics.stages.map((stage) => stageSeconds(metrics, stage.id));
     const longest = Math.max(1, ...seconds.map((value) => (value === null ? 0 : value)));
-    const rows = metrics.stages.map((stage, index) => {
-      const spent = seconds[index];
-      const main = [el('span', stage.id, 'mg-mono')];
-      if (spent !== null) main.push(bar(spent, longest, false));
-      const parts = [text.stages.executions(count(stage.executions))];
-      if (isNumber(stage.skipped) && stage.skipped > 0) parts.push(text.stages.skipped(stage.skipped));
-      if (isNumber(stage.revisions) && stage.revisions > 0) parts.push(text.stages.revisions(stage.revisions));
-      if (isNumber(stage.failed) && stage.failed > 0) parts.push(text.stages.failed(stage.failed));
-      if (isNumber(stage.blocked) && stage.blocked > 0) parts.push(text.stages.blocked(stage.blocked));
-      return ui.listRow({ main, meta: [el('span', formatSeconds(spent), 'metrics-row-value'), el('span', parts.join(' · '))] });
-    });
+    const rows = metrics.stages.map((stage, index) => ({
+      name: stage.id,
+      ratio: seconds[index] === null ? null : seconds[index] / longest,
+      value: formatSeconds(seconds[index]),
+      chips: stageChips(stage),
+    }));
     return ui.section(text.stages.title, {
       count: String(metrics.stages.length),
       note: text.stages.note,
-      children: [ui.denseList(rows)],
+      children: [ui.meterList(rows)],
     });
   }
 
   const TOKEN_FIELDS = Object.keys(text.usage.tokens);
+  // The four kinds in the stacked bar and their colors; reasoning is a legend entry only.
+  const STACK_COLORS = {
+    inputTokens: 'bar',
+    outputTokens: 'bar-2',
+    cacheReadTokens: 'bar-4',
+    cacheWriteTokens: 'muted',
+  };
 
   function clientKey(execution) {
     return execution.client === null ? text.usage.noRole : execution.client + '/' + (execution.model || NONE);
@@ -203,41 +256,57 @@
     for (const execution of metrics.executions) {
       if (isSkipped(execution)) continue;
       const key = clientKey(execution);
-      const entry = byProvider.get(key) || { executions: 0, known: 0, reported: 0, missing: 0 };
+      const entry = byProvider.get(key) || { executions: 0, known: 0, reported: 0, partial: 0, missing: 0 };
       entry.executions += 1;
-      if (isNumber(execution.usage.costUsd)) {
-        entry.known += execution.usage.costUsd;
-        entry.reported += 1;
-      }
-      if (isNumber(execution.usageMissing.costUsd) && execution.usageMissing.costUsd > 0) entry.missing += 1;
+      const kind = costClass(execution);
+      entry[kind] += 1;
+      if (kind !== 'missing') entry.known += execution.usage.costUsd;
       byProvider.set(key, entry);
     }
     return byProvider;
   }
 
-  function clientMeta(entry) {
-    const executions = text.usage.provider.executions(entry.executions);
-    if (entry.reported === 0) return text.usage.provider.noCost(executions);
-    if (entry.missing === 0) return text.usage.provider.cost(executions, money(entry.known));
-    return text.usage.provider.costWithMissing(executions, money(entry.known), entry.missing);
+  function providerRow([name, entry]) {
+    const hasCost = entry.reported + entry.partial > 0;
+    return {
+      name,
+      mono: true,
+      note: text.usage.provider.note(entry.executions, entry.partial, entry.missing, !hasCost),
+      value: hasCost ? money(entry.known) : NONE,
+      muted: !hasCost,
+    };
+  }
+
+  function usageChart(usage) {
+    const stacked = Object.keys(STACK_COLORS).filter((field) => isNumber(usage[field]));
+    const sum = stacked.reduce((total, field) => total + usage[field], 0);
+    const hasStack = sum > 0;
+    const items = TOKEN_FIELDS.map((field) => {
+      const value = usage[field];
+      let note = null;
+      if (field === 'reasoningTokens') {
+        if (isNumber(value) && isPositive(usage.outputTokens)) {
+          note = text.usage.ofOutput(Math.round((value / usage.outputTokens) * PERCENT));
+        }
+      } else if (hasStack && isNumber(value)) {
+        note = Math.round((value / sum) * PERCENT) + '%';
+      }
+      return { label: text.usage.tokens[field], color: STACK_COLORS[field] || 'bar-3', value: count(value), note };
+    });
+    const nodes = [];
+    if (hasStack) {
+      nodes.push(ui.stackedBar(stacked.map((field) => ({ ratio: usage[field] / sum, color: STACK_COLORS[field] }))));
+    }
+    nodes.push(ui.chartLegend(items));
+    return nodes;
   }
 
   function renderUsage(metrics) {
-    const usage = metrics.totals.usage;
-    const longest = Math.max(1, ...TOKEN_FIELDS.map((field) => (isNumber(usage[field]) ? usage[field] : 0)));
-    const tokenRows = TOKEN_FIELDS.map((field) => {
-      const main = [el('span', text.usage.tokens[field])];
-      if (isNumber(usage[field])) main.push(bar(usage[field], longest, true));
-      return ui.listRow({ main, meta: count(usage[field]) });
-    });
     const rows = clientRows(metrics);
-    const clientRowsNodes = [...rows].map(([name, entry]) =>
-      ui.listRow({ main: name, mainClass: 'mg-mono', meta: clientMeta(entry) }),
-    );
-    const providers = rows.size === 0 ? [ui.empty(text.usage.noProviders)] : [ui.denseList(clientRowsNodes)];
+    const providers = rows.size === 0 ? [ui.empty(text.usage.noProviders)] : [ui.valueTable([...rows].map(providerRow))];
     return ui.section(text.usage.title, {
       note: text.usage.note,
-      children: [ui.denseList(tokenRows), ui.group(text.usage.providers, { children: providers })],
+      children: [...usageChart(metrics.totals.usage), ui.group(text.usage.providers, { children: providers })],
     });
   }
 
@@ -259,19 +328,14 @@
     return null;
   }
 
-  /** The quiet summary of a card: role, status, client, time and cost. A skipped execution never ran. */
+  /** The quiet summary of a card: role, status and client. Time and cost sit in the aside. A skipped execution never ran. */
   function executionSummary(execution) {
     const parts = [execution.role || '', statusLabel(execution).label];
     if (isSkipped(execution)) {
       parts.push(text.executions.didNotRun);
       return parts;
     }
-    parts.push(
-      execution.client === null ? text.executions.noRole : clientKey(execution),
-      formatSeconds(execution.wallSeconds),
-    );
-    // A reported cost is part of the quiet line; a missing one is a warning chip (see `executionAlerts`).
-    if (isNumber(execution.usage.costUsd)) parts.push(money(execution.usage.costUsd));
+    parts.push(execution.client === null ? text.executions.noRole : clientKey(execution));
     return parts;
   }
 
@@ -355,6 +419,9 @@
       title: text.executions.heading(execution.stageId, execution.attempt),
       summary: executionSummary(execution),
       alerts: executionAlerts(execution),
+      aside: isSkipped(execution)
+        ? undefined
+        : { value: formatSeconds(execution.wallSeconds), note: money(execution.usage.costUsd) },
       warn: tone !== null,
       open: isLast,
       body: executionBody(execution),
@@ -379,9 +446,8 @@
     const completed = formatDateTime(model.completedAt);
     if (completed) pairs.push({ label: text.details.completed, value: completed });
     pairs.push({ label: text.details.record, value: text.details.recordNote });
-    const row = el('p', null, 'metrics-block');
-    row.append(action(text.openFile, { intent: 'openMetricsFile' }, 'secondary'));
-    return ui.section(copy.details, { children: [ui.keyValues(pairs), row] });
+    const open = action(text.openFile, { intent: 'openMetricsFile' }, 'secondary');
+    return ui.section(copy.details, { surface: true, children: [ui.keyValues(pairs), ui.actions([open])] });
   }
 
   function render(root, model, host) {
@@ -394,7 +460,7 @@
     }
     const warning = costWarning(metrics);
     if (warning) root.append(warning);
-    root.append(renderStats(metrics), renderStages(metrics), renderUsage(metrics), renderExecutions(metrics), renderDetails(model));
+    root.append(renderSummary(metrics), renderStages(metrics), renderUsage(metrics), renderExecutions(metrics), renderDetails(model));
   }
 
   window.MigentSessionMetrics = { render };
