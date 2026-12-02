@@ -531,6 +531,18 @@ describe('UI kit builders', () => {
     expect(second.open).toBe(true);
   });
 
+  it('collapsibleCard columns: the body lays its blocks out in a grid only when asked', () => {
+    const { ui } = load();
+    const bodyOf = (options: Record<string, unknown>): FakeElement => {
+      const card = call(ui.collapsibleCard, { key: 'card:cols', title: 'plan', body: [], ...options });
+      return card.children[1];
+    };
+    expect(bodyOf({ columns: true }).className).toBe('mg-collapsible-body mg-collapsible-body--columns');
+    expect(bodyOf({}).className).toBe('mg-collapsible-body');
+    const css = readFileSync(path.join(media, 'shared/base.css'), 'utf8');
+    expect(css).toMatch(/\.mg-collapsible-body--columns \{\s+display: grid;/);
+  });
+
   it('collapsibleCard alias keeps the previous head DOM: badge, uncut title, joined summary, tools', () => {
     const { ui } = load();
     const tool = call(ui.iconButton, 'Open', { icon: 'go-to-file', onClick: () => undefined });
@@ -835,7 +847,7 @@ describe('UI kit builders', () => {
       expect(all(test, 'mg-meter-fill')[0].style.values['--mg-meter-ratio']).toBe('0');
       // The list owns the tracks and each row is a subgrid: equal ratios give equal lengths whatever the time label.
       const rule = cssRule();
-      expect(rule('.mg-meters')).toContain('grid-template-columns: minmax(0, 12em) minmax(60px, 1fr) max-content');
+      expect(rule('.mg-meters')).toContain('grid-template-columns: fit-content(14em) minmax(60px, 1fr) max-content');
       expect(rule('.mg-meter')).toContain('grid-template-columns: subgrid');
       expect(rule('.mg-meter')).toContain('grid-column: 1 / -1');
       expect(rule('.mg-meter')).not.toContain('max-content');
@@ -879,8 +891,7 @@ describe('UI kit builders', () => {
       const rule = cssRule();
       expect(rule('.mg-stackbar-seg')).toContain('flex: 0 1 auto');
       expect(rule('.mg-stackbar-seg')).toContain('min-width: 0');
-      const css = readFileSync(path.join(media, 'shared/base.css'), 'utf8');
-      expect(css).toContain('body.vscode-high-contrast-light .mg-stackbar {\n  gap: 2px;');
+      expect(rule('.mg-stackbar')).toContain('gap: 2px');
       // The bar does not reuse the layout helper `mg-stack`, whose rule adds a margin between its children.
       const { ui } = load();
       expect(call(ui.stackedBar, []).className.split(' ')).not.toContain('mg-stack');

@@ -518,7 +518,7 @@
       open: settings.open,
       path: settings.path,
     });
-    const body = el('div', null, 'mg-collapsible-body');
+    const body = el('div', null, 'mg-collapsible-body' + (settings.columns ? ' mg-collapsible-body--columns' : ''));
     body.append(...(settings.body || []));
     node.append(body);
     node.refresh = () => {
@@ -586,7 +586,8 @@
    * A collapsible card on top of `itemCard`'s collapsible mode. It never passes `titleLines` or `meta`, so the title
    * stays uncut and the summary stays the plain joined string; the `mg-collapsible*` head and class names are kept
    * for the pages and tests that already depend on them.
-   * `options`: `key`, `number`, `title`, `summary`, `alerts`, `warn`, `open`, `path`, `tools`, `aside`, `body`, `describe`.
+   * `options`: `key`, `number`, `title`, `summary`, `alerts`, `warn`, `open`, `path`, `tools`, `aside`, `body`, `columns`, `describe`.
+   * `columns` lays the body blocks out in an auto-fit grid (one column when narrow) instead of stacking them.
    */
   function collapsibleCard(options) {
     const settings = { ...(options || {}) };

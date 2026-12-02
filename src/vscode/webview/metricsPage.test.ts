@@ -452,7 +452,7 @@ describe('Metrics cost classification', () => {
     expect(rows[0]?.textContent).toContain('claude/sonnet');
     expect(rows[0]?.textContent).toContain('3 executions · 1 partial · 1 missing');
     expect(rows[0]?.textContent).toContain('$2.00');
-    expect(rows[1]?.textContent).toContain('1 executions · no cost reported');
+    expect(rows[1]?.textContent).toContain('1 execution · no cost reported');
     expect(rows[1]?.textContent).toContain('—');
     expect(within(rows[1], 'mg-value-value--muted')).toHaveLength(1);
   });
@@ -472,16 +472,16 @@ describe('Metrics timing and tiles', () => {
     const page = render([execution()], { wallSeconds: 200, activeSeconds: 50 });
     expect(page.all('mg-hero-value')[1]?.textContent).toBe('3m 20s');
     expect(page.all('mg-hero-unit')[0]?.textContent).toBe('first start to last finish');
-    expect(legend(page)).toContain('25% of wall');
+    expect(legend(page)).toContain('· 25%');
     expect(legend(page)).toContain('Waiting');
     expect(thin(page)).toHaveLength(1);
     expect(thin(page)[0]?.descendants()[0]?.style.values['--mg-stack-ratio']).toBe('0.25');
   });
 
   it('shows a valid zero Active and an Active equal to Wall', () => {
-    expect(legend(render([execution()], { wallSeconds: 10, activeSeconds: 0 }))).toContain('0% of wall');
+    expect(legend(render([execution()], { wallSeconds: 10, activeSeconds: 0 }))).toContain('· 0%');
     const equal = render([execution()], { wallSeconds: 10, activeSeconds: 10 });
-    expect(legend(equal)).toContain('100% of wall');
+    expect(legend(equal)).toContain('· 100%');
     expect(legend(equal)).toContain('Waiting0s');
   });
 
@@ -552,7 +552,7 @@ describe('Metrics stages and token mix', () => {
     expect(within(rows[2], 'mg-meter-bar--none')).toHaveLength(1);
     expect(rows[2]?.querySelector('.mg-meter-value')?.textContent).toBe('—');
     expect(rows[0]?.querySelector('.mg-meter-value')?.textContent).toBe('1m 40s');
-    expect(text(within(rows[0], 'mg-chip'))).toEqual(['2 executions', '1 skipped', '1 revisions']);
+    expect(text(within(rows[0], 'mg-chip'))).toEqual(['2 executions', '1 skipped', '1 revision']);
     expect(within(rows[0], 'mg-chip--warn')).toHaveLength(1);
     expect(rows[1]?.querySelector('.mg-chip--error')?.textContent).toBe('2 failed');
     expect(within(rows[1], 'mg-chip--error')).toHaveLength(2);
@@ -659,7 +659,7 @@ describe('Metrics tab from the production model', () => {
     expect(banner(page)).toContain('1 of 2 executions did not report a cost (codex)');
     expect(sub(page)).toBe('1 of 2 executions reported · 1 missing (codex)');
     expect(page.all('mg-hero-value').map((node) => node.textContent)).toEqual(['$0.50', '20m 0s']);
-    expect(page.all('mg-chart-legend')[0]?.textContent).toContain('100% of wall');
+    expect(page.all('mg-chart-legend')[0]?.textContent).toContain('· 100%');
     expect(text(page.all('mg-meter-name'))).toEqual(['plan', 'review_plan']);
     const cards = page.all('mg-collapsible');
     expect(cards).toHaveLength(2);
@@ -720,18 +720,18 @@ describe('Metrics cost surfaces agree on mixed rows (R2)', () => {
       'claude/opus2 executions$1.00',
       'codex/gpt2 executions · 1 partial · 1 missing$1.00',
       'gemini/pro2 executions · no cost reported—',
-      'No role1 executions · no cost reported—',
+      'No role1 execution · no cost reported—',
     ]);
     // The provider notes add up to the same denominator and counts.
     const notes = text(page.all('mg-value-note'));
-    expect(notes.reduce((total, note) => total + Number(/^(\d+) executions/.exec(note)?.[1]), 0)).toBe(7);
+    expect(notes.reduce((total, note) => total + Number(/^(\d+) executions?/.exec(note)?.[1]), 0)).toBe(7);
   });
 
   it('counts a reported zero cost as reported and shows it, not as missing', () => {
     const zero = { ...ZERO_USAGE, costUsd: 0 };
     const page = render([execution({ usage: zero })], { usage: zero });
     expect(sub(page)).toBe('1 of 1 executions reported');
-    expect(page.all('mg-value-row')[0]?.textContent).toBe('claude/sonnet1 executions$0.00');
+    expect(page.all('mg-value-row')[0]?.textContent).toBe('claude/sonnet1 execution$0.00');
     expect(within(page.all('mg-value-row')[0], 'mg-value-value--muted')).toHaveLength(0);
     expect(page.all('mg-banner')).toHaveLength(0);
   });
@@ -770,7 +770,7 @@ describe('Metrics displayed values and notes (R3)', () => {
 
   it('shows the Active and Waiting durations of a valid split', () => {
     const page = render([execution()], { wallSeconds: 200, activeSeconds: 50 });
-    expect(text(page.all('mg-chart-entry'))[0]).toBe('Active50s25% of wall');
+    expect(text(page.all('mg-chart-entry'))[0]).toBe('Active50s · 25%');
     expect(text(page.all('mg-chart-entry'))[1]).toBe('Waiting2m 30s');
   });
 

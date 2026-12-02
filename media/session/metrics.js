@@ -156,8 +156,7 @@
       {
         label: text.summary.active,
         color: 'bar',
-        value: formatSeconds(active),
-        note: share === null ? null : text.summary.activeShare(Math.round(share * PERCENT)),
+        value: formatSeconds(active) + (share === null ? '' : ' · ' + Math.round(share * PERCENT) + '%'),
       },
     ];
     if (share !== null) {
@@ -305,6 +304,7 @@
     const rows = clientRows(metrics);
     const providers = rows.size === 0 ? [ui.empty(text.usage.noProviders)] : [ui.valueTable([...rows].map(providerRow))];
     return ui.section(text.usage.title, {
+      surface: true,
       note: text.usage.note,
       children: [...usageChart(metrics.totals.usage), ui.group(text.usage.providers, { children: providers })],
     });
@@ -423,7 +423,9 @@
         ? undefined
         : { value: formatSeconds(execution.wallSeconds), note: money(execution.usage.costUsd) },
       warn: tone !== null,
+      tone: tone === null ? undefined : tone,
       open: isLast,
+      columns: true,
       body: executionBody(execution),
     });
   }

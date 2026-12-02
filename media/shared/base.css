@@ -11,7 +11,7 @@
      head one step further, and a border that stays visible on all of them. */
   --mg-border: color-mix(in srgb, var(--vscode-foreground) 18%, var(--vscode-editor-background, transparent));
   --mg-focus: var(--vscode-focusBorder, var(--vscode-foreground));
-  --mg-surface: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  --mg-surface: color-mix(in srgb, var(--vscode-foreground) 4%, var(--vscode-editor-background, transparent));
   /* The page itself, for sticky bars that must hide what scrolls under them. */
   --mg-bg: var(--vscode-editor-background);
   --mg-selected: var(--vscode-list-inactiveSelectionBackground, var(--mg-hover));
@@ -336,6 +336,12 @@ body.vscode-high-contrast-light .mg-tab[aria-current='page'] {
 
 .mg-section-heading {
   min-width: 0;
+}
+
+/* A page section's title carries a 3px bar on its left edge; a nested group or card head stays plain. */
+.mg-section:not(.mg-section--group):not(.mg-section--card) > .mg-section-head .mg-section-heading {
+  padding-left: var(--mg-space-3);
+  border-left: 3px solid var(--mg-focus);
 }
 
 .mg-section-title-row {
@@ -1093,40 +1099,47 @@ select.mg-select:disabled {
   border-color: var(--mg-warn);
 }
 
-/* Chip: a short, quiet value such as a role or an instruction count. */
+/* Chip: a short pill with a soft fill. A tone tints the fill and colors the text; the frame shows only in high contrast. */
 .mg-chip {
   display: inline-block;
   max-width: 100%;
   padding: 0 var(--mg-space-2);
   font-size: 0.85em;
   line-height: 1.7;
-  color: var(--mg-muted);
-  border: 1px solid var(--mg-border);
+  color: var(--mg-label);
+  background: var(--mg-surface-2);
+  border: 1px solid transparent;
   border-radius: var(--mg-radius-pill);
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: middle;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .mg-chip--ok {
   color: var(--mg-ok);
-  border-color: var(--mg-ok);
+  background: color-mix(in srgb, var(--mg-ok) 14%, transparent);
 }
 
 .mg-chip--info {
   color: var(--mg-info);
-  border-color: var(--mg-info);
+  background: color-mix(in srgb, var(--mg-info) 14%, transparent);
 }
 
 .mg-chip--warn {
   color: var(--mg-warn);
-  border-color: var(--mg-warn);
+  background: color-mix(in srgb, var(--mg-warn) 14%, transparent);
 }
 
 .mg-chip--error {
   color: var(--mg-error);
-  border-color: var(--mg-error);
+  background: color-mix(in srgb, var(--mg-error) 14%, transparent);
+}
+
+body.vscode-high-contrast .mg-chip,
+body.vscode-high-contrast-light .mg-chip {
+  border-color: var(--vscode-contrastBorder, currentColor);
 }
 
 /* Quiet row action: text without a button frame until hover. */
@@ -1347,7 +1360,7 @@ select.mg-select:disabled {
 /* A collapsible card holds controls, so it is not an mg-card. The header carries the number, title and
    chips; the body groups the content. */
 .mg-collapsible {
-  margin-top: var(--mg-gap-card);
+  margin-top: var(--mg-gap-field);
   background: var(--mg-surface);
   border: 1px solid var(--mg-border);
   border-radius: var(--mg-radius);
@@ -1456,7 +1469,8 @@ select.mg-select:disabled {
 }
 
 .mg-collapsible-summary {
-  flex: 1 1 4em;
+  /* A full line of its own under the title and the alerts. */
+  flex: 1 1 100%;
   min-width: 0;
   overflow: hidden;
   color: var(--mg-muted);
@@ -1467,6 +1481,17 @@ select.mg-select:disabled {
 
 .mg-collapsible-body {
   padding: var(--mg-space-3) var(--mg-space-3) var(--mg-space-4);
+}
+
+/* Opt-in: the body blocks sit side by side when there is room, and stack when there is not. */
+.mg-collapsible-body--columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--mg-space-4) var(--mg-space-5);
+}
+
+.mg-collapsible-body--columns > * + * {
+  margin-top: 0;
 }
 
 /* Always-visible actions of an expandable row: real buttons with a text label, in the end slot of the head. */
@@ -2215,6 +2240,7 @@ button.mg-tl-row:focus-visible {
   display: flex;
   height: 12px;
   overflow: hidden;
+  gap: 2px;
   background: color-mix(in srgb, var(--mg-muted) 25%, transparent);
   border-radius: var(--mg-radius-pill);
 }
@@ -2241,7 +2267,6 @@ button.mg-tl-row:focus-visible {
 /* High contrast: the track shows between segments, so neighbors stay apart without relying on color. */
 body.vscode-high-contrast .mg-stackbar,
 body.vscode-high-contrast-light .mg-stackbar {
-  gap: 2px;
   border: 1px solid var(--mg-border);
 }
 
@@ -2345,7 +2370,7 @@ body.vscode-high-contrast-light .mg-chart-swatch {
   display: grid;
   /* One set of tracks for every row (a subgrid each), so a bar is the same share of the same width whatever the time
      label beside it. */
-  grid-template-columns: minmax(0, 12em) minmax(60px, 1fr) max-content;
+  grid-template-columns: fit-content(14em) minmax(60px, 1fr) max-content;
   background: var(--mg-surface);
   border: 1px solid var(--mg-border);
   border-radius: var(--mg-radius);
@@ -2371,7 +2396,7 @@ body.vscode-high-contrast-light .mg-chart-swatch {
 
 .mg-meter-bar {
   display: block;
-  height: 6px;
+  height: 8px;
   overflow: hidden;
   background: color-mix(in srgb, var(--mg-muted) 25%, transparent);
   border-radius: var(--mg-radius-pill);
@@ -2396,7 +2421,7 @@ body.vscode-high-contrast-light .mg-chart-swatch {
 .mg-meter-chips {
   display: flex;
   flex-wrap: wrap;
-  grid-column: 1 / -1;
+  grid-column: 2 / -1;
   gap: var(--mg-space-1);
 }
 

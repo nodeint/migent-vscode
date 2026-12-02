@@ -55,7 +55,6 @@
       wallNote: 'first start to last finish',
       active: 'Active',
       waiting: 'Waiting',
-      activeShare: (percent) => percent + '% of wall',
     },
 
     /** The stat tiles under the hero. */
@@ -78,9 +77,9 @@
     stages: {
       title: 'Stages',
       empty: 'No stages recorded.',
-      executions: (count) => count + ' executions',
+      executions: (count) => count + (String(count) === '1' ? ' execution' : ' executions'),
       skipped: (count) => count + ' skipped',
-      revisions: (count) => count + ' revisions',
+      revisions: (count) => count + (count === 1 ? ' revision' : ' revisions'),
       failed: (count) => count + ' failed',
       blocked: (count) => count + ' blocked',
       note: 'Bar length is the wall time spent in that stage across all its attempts. Skipped rows add no time.',
@@ -105,7 +104,7 @@
         /** `none`: every execution of the provider is missing its cost. */
         note: (executions, partial, missing, none) =>
           executions +
-          ' executions' +
+          (executions === 1 ? ' execution' : ' executions') +
           (none
             ? ' · no cost reported'
             : (partial > 0 ? ' · ' + partial + ' partial' : '') + (missing > 0 ? ' · ' + missing + ' missing' : '')),
