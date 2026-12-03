@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.18
+
 - The Session page header is redesigned: the top row shows the session id and the workflow, and the status leads the
   metadata row. The editor tab shows the solid Migent logo, colored by the session state, on every tab. A disabled
   Questions tab no longer highlights on hover. The more menu drops Copy session ID and Open questions, names the OS
@@ -9,14 +11,22 @@
   tabs are restored when VS Code restarts.
   ([#109](https://github.com/nodeint/migent-vscode/pull/109))
 
-- The Sessions view context menu no longer offers Show Session Timeline or Copy Session ID, and the Copy Session ID
-  command is removed. The menu gains Reveal in File Explorer and Reveal in Explorer View, also on each attempt row,
-  where they reveal the attempt folder. The files and folders of the Files tree get an Explorer-style menu: Reveal in
-  File Explorer, Reveal in Explorer View, Open in Integrated Terminal (folders), Copy (puts the file on the system
-  clipboard on Windows and macOS), Copy Path and Copy Relative Path; Copy, Copy Path and Copy Relative Path are also on
-  attempt and session rows. The Files folder no longer shows the session menu, so Delete Session is only on session
-  rows. Workflow and Configuration rows get Reveal in File Explorer, Reveal in Explorer View, Copy, Copy Path and Copy
-  Relative Path. ([#110](https://github.com/nodeint/migent-vscode/pull/110))
+- The commands `migent.session.showTimeline` (Show Session Timeline) and `migent.session.copyId` (Copy Session ID) are
+  removed, along with their menu entries; update keybindings or other integrations that invoke them. The progress
+  timeline remains on the Session Overview. The Sessions view context menu gains Reveal in File Explorer and Reveal in
+  Explorer View, also on each attempt row, where they reveal the attempt folder. The files and folders of the Files tree
+  get an Explorer-style menu: Reveal in File Explorer, Reveal in Explorer View, Open in Integrated Terminal (folders),
+  Copy (puts the file on the system clipboard on Windows and macOS), Copy Path and Copy Relative Path; Copy, Copy Path
+  and Copy Relative Path are also on attempt and session rows. The Files folder no longer shows the session menu, so
+  Delete Session is only on session rows. Workflow and Configuration rows get Reveal in File Explorer, Reveal in
+  Explorer View, Copy, Copy Path and Copy Relative Path. Project and Local configuration open from separate rows in the
+  Project view, and a change on disk prompts for Reload. The Workflow Editor validates drafts while you edit, groups
+  related warnings and offers Reload when the file changes on disk; its menu and the Configuration menu gain the same
+  file actions. A session's Workflow tab shows the read-only frozen workflow when its draft is gone.
+  ([#110](https://github.com/nodeint/migent-vscode/pull/110))
+
+- **Requires VS Code 1.145.0 or later.** The minimum version is raised from 1.93.0; older VS Code versions cannot
+  install this update. ([#108](https://github.com/nodeint/migent-vscode/pull/108))
 
 - The Session Questions tab matches Overview and Metrics: the attempt bar sits on a card surface and each question
   card leads with its number and lines its options up with its title. The Questions tab now shows a badge in the warning
