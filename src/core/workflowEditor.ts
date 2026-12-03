@@ -83,6 +83,8 @@ export interface WorkflowEditorInput {
   isNew?: boolean;
   /** A workflow file outside `.migent/workflows` (a session's `workflow.yaml`); `file` stays its display name. */
   filePath?: string;
+  /** The file is a `workflow.frozen.yaml`, which wraps the workflow under `workflow:` next to `source_sha256`. */
+  isFrozen?: boolean;
 }
 
 function stringValue(value: unknown): string {
@@ -307,7 +309,8 @@ export function readWorkflowEditor(input: WorkflowEditorInput): WorkflowEditorMo
       savedHash: hash(text),
     };
   }
-  const body = isRecord(parsed) ? parsed : {};
+  const outer = isRecord(parsed) ? parsed : {};
+  const body = input.isFrozen === true && isRecord(outer.workflow) ? outer.workflow : outer;
   const form = formFromBody(body, fallbackId(input.file));
   const schemaVersion = numberValue(wireOf<CoreWorkflow>(body)?.schema_version);
   const isSupported = schemaVersion === EDITABLE_SCHEMA_VERSION;

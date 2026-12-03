@@ -68,7 +68,7 @@
   /**
    * The session page header, `pageHeader` over the session's data, in four tiers: status badge with the workflow id
    * (`options.workflowId`), the title (at most two lines, full text in its tooltip), metadata and one row with the
-   * page tabs followed by the more menu, the same on every tab (see below).
+   * page tabs; the more menu is a button at the end of the top block, the same on every tab (see below).
    * - `options.state`: a session state name, or `{ icon, tone, text }` for a page with its own states.
    * - Metadata is `options.meta`, the model's `SessionMeta`, and the same on every page (see `sessionFacts`).
    * - `options.tabs` is `[{ key, label, onSelect }]`; the tab whose key is `options.current` is underlined and

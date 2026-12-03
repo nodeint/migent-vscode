@@ -719,7 +719,7 @@ describe('Session Overview and Metrics tabs', () => {
     const tiers = (header as FakeElement).children.map((child) => (child as FakeElement).className.split(' ')[0]);
     expect(tiers).toEqual(['mg-header-row', 'mg-title', 'mg-subtitle', 'mg-tabbar']);
     const [identity, title, facts, bar] = (header as FakeElement).children as FakeElement[];
-    expect(identity.textContent).toBe('#s·wf');
+    expect(identity.children.map((child) => (child as FakeElement).textContent).slice(0, 3)).toEqual(['#s', '·', 'wf']);
     expect(title.classList.contains('mg-title--clamp')).toBe(true);
     const chips = facts.children
       .filter((chip) => !(chip as FakeElement).classList.contains('mg-sep'))
@@ -732,15 +732,16 @@ describe('Session Overview and Metrics tabs', () => {
     // Pending questions are the Questions tab's badge, not a fact.
     expect(chips.some((chip) => chip.endsWith('pending'))).toBe(false);
     const barKinds = bar.children.map((child) => (child as FakeElement).className.split(' ')[0]);
-    expect(barKinds).toEqual(['mg-tabs', 'mg-menu']);
+    expect(barKinds).toEqual(['mg-tabs']);
+    expect((identity.children.at(-1) as FakeElement).className.split(' ')[0]).toBe('mg-menu');
     const tabNodes = (bar.children[0] as FakeElement).children as FakeElement[];
     // Questions is always a tab; its badge counts the questions waiting for an answer.
     expect(tabNodes.map((tab) => tab.textContent)).toEqual(['Overview', 'Questions2', 'Metrics', 'Workflow', 'Task']);
     expect(tabNodes[1]?.attrs['aria-label']).toBe('Questions, 2 waiting for an answer');
-    const items = bar.descendants().filter((node) => node.classList.contains('mg-menu-item'));
+    const items = identity.descendants().filter((node) => node.classList.contains('mg-menu-item'));
     // One menu for every tab, in three groups. The OS reveal names the file manager of the platform the page runs on
     // (none in this DOM).
-    const list = bar.descendants().find((node) => node.classList.contains('mg-menu-list')) as FakeElement;
+    const list = identity.descendants().find((node) => node.classList.contains('mg-menu-list')) as FakeElement;
     expect(list.className).toContain('mg-menu-list--end');
     expect(list.children.map((child) => ((child as FakeElement).attrs.role === 'separator' ? '--' : (child as FakeElement).textContent))).toEqual([
       'View log',

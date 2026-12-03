@@ -18,8 +18,9 @@
   // ---------- buttons ----------
 
   /**
-   * A button. `kind` is primary, secondary, quiet, link or danger; `size` is `'sm'` (compact, 24px) or `'md'`
-   * (standard, 28px). A quiet or danger button is compact unless `size` says otherwise. `tip` is the shared tooltip; `title` the native one; `className` adds a class.
+   * A button. `kind` is primary, secondary, quiet, link or danger; `size` is `'sm'` (compact, 24px), `'md'`
+   * (standard, 28px) or `'icon'` (a 28px square for one icon or glyph, as the more menu's trigger). A quiet or danger
+   * button is compact unless `size` says otherwise. `tip` is the shared tooltip; `title` the native one; `className` adds a class.
    */
   function button(label, options) {
     const settings = options || {};
@@ -27,7 +28,7 @@
     const node = el(
       'button',
       label,
-      'mg-btn' + (settings.kind ? ' mg-btn--' + settings.kind : '') + (compact ? ' mg-btn--sm' : ''),
+      'mg-btn' + (settings.kind ? ' mg-btn--' + settings.kind : '') + (compact ? ' mg-btn--sm' : '') + (settings.size === 'icon' ? ' mg-btn--icon' : ''),
     );
     node.type = 'button';
     node.disabled = settings.disabled === true;
@@ -611,6 +612,7 @@
    * - `align`: which edge of the trigger the popup lines up with. `start` (default) opens toward the end of the page,
    *   `end` right-aligns the popup so it opens inward; use `end` for a trigger at the right edge.
    * - `outline`: draw the trigger as an outlined button on the page background instead of a filled one.
+   * - `size`: `'icon'` makes the trigger a square, for a glyph label such as `⋯`.
    * - `label` is the trigger text and `ariaLabel` names the trigger and the menu.
    * Enter, Space and ArrowDown open the menu; arrows, Home and End move focus (separators are skipped); Escape closes it
    * and returns focus to the trigger; Tab and an outside click close it.
@@ -619,7 +621,7 @@
     menuCount += 1;
     const menuId = 'mg-menu-' + menuCount;
     const wrapper = el('div', null, 'mg-menu');
-    const trigger = el('button', options.label, 'mg-btn mg-btn--secondary' + (options.outline ? ' mg-btn--outline' : ''));
+    const trigger = el('button', options.label, 'mg-btn mg-btn--secondary' + (options.size === 'icon' ? ' mg-btn--icon' : '') + (options.outline ? ' mg-btn--outline' : ''));
     trigger.type = 'button';
     trigger.setAttribute('aria-haspopup', 'menu');
     trigger.setAttribute('aria-expanded', 'false');
@@ -758,13 +760,13 @@
 
   /**
    * The header every page shares, in four tiers (without `tabs` it is two columns, the first three tiers then the actions and menu): the identity row, the title, the facts and one row with the page
-   * tabs, the page's own actions and the more menu.
+   * tabs and the page's own actions; the more menu is a button at the end of the top block, as on a page without tabs.
    * - `options.state`: `{ icon, tone, text }` for the status badge; or `options.eyebrow`, a plain label for a page
    *   that has no state; or `options.id`, a plain muted identifier. `options.label` is an optional secondary label (the workflow id).
    * - `options.title`; `options.clamp` limits it to two lines and puts the full text in its tooltip.
    * - `options.facts`: `[{ icon?, label?, text, mono?, title?, tone?, live?, onClick? }]`; `onClick` makes the text a link button; `label` renders `<label>: <text>` with the
    *   label muted, `icon` is optional, `live` re-computes the text twice a minute. `options.separators` joins identity items and facts with a middle dot and tightens their spacing (the Session header).
-   * - `options.tabs`: `{ label, tabs, current }` as for `pageTabs`. `options.actions`: nodes between tabs and menu.
+   * - `options.tabs`: `{ label, tabs, current }` as for `pageTabs`. `options.actions`: nodes after the tabs.
    * - `options.menu`: `{ label, items }` for the more menu; its popup is `align: 'end'` so it opens inward from the right edge.
    */
   /** The decorative middle dot between header items; hidden from assistive technology. */
@@ -809,14 +811,19 @@
     }
     if (liveChips.length > 0) keepFresh();
 
+    // The more menu is always at the end of the top block (identity, title, facts); a tab row holds only tabs and actions.
+    const menu = options.menu
+      ? menuButton({ label: copy.kit.menuTrigger, ariaLabel: options.menu.label, items: options.menu.items, align: options.menu.align || 'end', size: 'icon', outline: options.menu.outline === undefined && options.tabs ? true : options.menu.outline })
+      : null;
     const bar = el('div', null, options.tabs ? 'mg-tabbar' : 'mg-header__side');
     if (options.tabs) bar.append(pageTabs(options.tabs));
     bar.append(...(options.actions || []));
-    if (options.menu) bar.append(menuButton({ label: copy.kit.menuTrigger, ariaLabel: options.menu.label, items: options.menu.items, align: options.menu.align || 'end', outline: options.menu.outline }));
+    if (menu && !options.tabs) bar.append(menu);
 
     const hasIdentity = options.state || options.eyebrow || options.id || options.label;
-    if (options.tabs) {
-      if (hasIdentity) header.append(identity);
+    if (options.tabs) {      // The menu ends the first row, so a header with a menu always has that row.
+      if (menu) identity.append(menu);
+      if (hasIdentity || menu) header.append(identity);
       header.append(title, meta, bar);
       return header;
     }

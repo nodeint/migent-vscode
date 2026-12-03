@@ -143,6 +143,21 @@ body {
   margin-top: 0;
 }
 
+.mg-header-row > .mg-menu {
+  margin-left: auto;
+}
+
+.mg-header-row .mg-menu > .mg-btn--outline,
+.mg-header-row .mg-menu > .mg-btn--outline:hover {
+  color: var(--mg-fg);
+  background: none;
+  border-color: var(--vscode-button-border, var(--mg-border));
+}
+
+.mg-header-row .mg-menu > .mg-btn--outline:hover {
+  background: var(--vscode-toolbar-hoverBackground, var(--mg-surface));
+}
+
 .mg-header__main {
   flex: 1 1 auto;
   min-width: 0;
