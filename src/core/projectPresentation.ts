@@ -83,7 +83,17 @@ export function workflowRow(entry: WorkflowEntry, relativePath: string): RowView
 }
 
 /** The `config.yaml` row of the Project view. A missing file is shown as unavailable, never created. */
-export function configRow(config: ProjectConfig, relativePath: string): RowView {
+export function configRow(config: ProjectConfig, relativePath: string, scope: 'project' | 'local' = 'project'): RowView {
+  // The local file is an optional per-user layer: absent is normal, not a warning, and its row still opens the page.
+  if (scope === 'local' && config.state === 'missing') {
+    return {
+      label: path.posix.basename(relativePath),
+      description: text('views.configLocalNotCreated'),
+      tooltip: text('views.configLocalExpected', { path: relativePath }),
+      icon: 'settings-gear',
+      contextValue: 'config.local.missing',
+    };
+  }
   switch (config.state) {
     case 'ok':
       return {

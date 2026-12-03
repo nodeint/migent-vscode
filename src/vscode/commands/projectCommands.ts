@@ -57,7 +57,7 @@ async function openConfigFile(registry: ProjectRegistry, arg: unknown): Promise<
 
 async function openConfig(registry: ProjectRegistry, config: ConfigPanels, arg: unknown): Promise<void> {
   if (isMetaFileNode(arg) && arg.kind === 'config') {
-    config.open(arg.project);
+    config.open(arg.project, arg.scope ?? 'project');
     return;
   }
   const context = await pickProject(registry);

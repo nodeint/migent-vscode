@@ -24,6 +24,8 @@ export interface MetaFileNode extends Base {
   /** Absolute path: a workflow opens the editor page, `config.yaml` opens in an editor. */
   file: string;
   view: RowView;
+  /** Config rows only: which file the row stands for. */
+  scope?: 'project' | 'local';
 }
 
 export interface MetaDiagnosticNode extends Base {

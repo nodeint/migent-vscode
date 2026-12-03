@@ -38,6 +38,7 @@ export class ProjectCatalog {
   readonly #changes = new Emitter<ProjectChangeEvent>();
   #workflows: WorkflowScan = EMPTY_SCAN;
   #config: ProjectConfig = UNLOADED_CONFIG;
+  #localConfig: ProjectConfig = UNLOADED_CONFIG;
   #configStamp: string | null = null;
   #autotitleEnabled: boolean | null = null;
 
@@ -55,6 +56,11 @@ export class ProjectCatalog {
 
   public config(): ProjectConfig {
     return this.#config;
+  }
+
+  /** The state of `config.local.yaml`, the per-user override layer. */
+  public localConfig(): ProjectConfig {
+    return this.#localConfig;
   }
 
   /** Whether the autotitle plugin is enabled, from both config files; null when they cannot be read. */
@@ -85,11 +91,16 @@ export class ProjectCatalog {
 
   public reloadConfig(): void {
     const next = readProjectConfig(this.projectRoot);
+    const nextLocal = readProjectConfig(this.projectRoot, 'local');
     const stamp = configStamp(this.projectRoot);
     const autotitle = readAutotitleEnabled(this.projectRoot);
-    const isSame = JSON.stringify(next) === JSON.stringify(this.#config) && stamp === this.#configStamp;
+    const isSame =
+      JSON.stringify(next) === JSON.stringify(this.#config) &&
+      JSON.stringify(nextLocal) === JSON.stringify(this.#localConfig) &&
+      stamp === this.#configStamp;
     if (isSame && autotitle === this.#autotitleEnabled) return;
     this.#config = next;
+    this.#localConfig = nextLocal;
     this.#configStamp = stamp;
     this.#autotitleEnabled = autotitle;
     this.#changes.emit({ project: this.projectRoot, kind: 'config' });

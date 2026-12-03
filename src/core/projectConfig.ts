@@ -30,10 +30,10 @@ function errorText(error: unknown): string {
  * Read `.migent/config.yaml` for display only. No defaults are applied and nothing
  * is validated beyond "a YAML mapping"; the file is never created.
  */
-export function readProjectConfig(projectRoot: string): ProjectConfig {
+export function readProjectConfig(projectRoot: string, scope: 'project' | 'local' = 'project'): ProjectConfig {
   let text: string;
   try {
-    text = readFileSync(configPath(projectRoot), 'utf8');
+    text = readFileSync(scope === 'project' ? configPath(projectRoot) : configLocalPath(projectRoot), 'utf8');
   } catch (error) {
     const code = isRecord(error) ? error.code : undefined;
     if (code === 'ENOENT') return { state: 'missing', error: null, schemaVersion: null, roles: [], agents: [] };

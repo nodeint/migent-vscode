@@ -2,6 +2,7 @@
 export const SHELL = {
   'shell.sessionPanel': () => 'Session',
   'shell.configPanel': () => 'Migent configuration',
+  'shell.configPanelTitle': ({ file }: { file: string }) => file,
   'shell.workflowPanel': () => 'Workflow',
   'shell.workflowPanelTitle': ({ name }: { name: string }) => `${name} workflow`,
   'shell.outputChannel': () => 'Migent',

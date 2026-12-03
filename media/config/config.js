@@ -80,9 +80,9 @@
       state.disk = disk;
       return;
     }
-    // A clean draft follows the file. A dirty one keeps its draft and its save intent, so Save reports a conflict.
-    if (unit.isDirty()) state.disk = disk;
-    else startFrom(scope, disk);
+    // The file changed under the page: keep the draft and its save intent and offer Reload in a banner, as the
+    // workflow page does. A dirty draft's Save then reports a conflict.
+    state.disk = disk;
   }
 
   function adopt(nextModel, nextTransient) {
@@ -90,7 +90,8 @@
     const saved = nextTransient && nextTransient.saved;
     const firstModel = model === null;
     model = nextModel;
-    if (firstModel) active = nextModel.tab;
+    // The host decides which file the page shows (the Project view row that opened it); drafts of the other file stay.
+    active = nextModel.tab;
     for (const scope of SCOPES) {
       trackValidation(scope, nextModel.tabs[scope].validation, result.result);
       adoptTab(scope, nextModel.tabs[scope], saved === scope);
@@ -217,31 +218,26 @@
 
   function renderHeader() {
     const hasFile = model.tabs[active].exists;
-    const select = (scope) => () => {
-      active = scope;
-      post('selectTab');
-      paint();
-    };
+    const path = model.tabs[active].path;
+    // The one fact is the active file's path, a link that opens it; a file that does not exist yet is plain text.
+    const fact = hasFile ? { text: path, title: text.yaml.open, onClick: () => post('openFile') } : { text: path, title: text.yaml.noLocal };
+    // Reload is offered by the changed-on-disk banner, not the menu; a file that does not exist has no menu.
+    // The groups are those of the Project view's context menu.
+    const send = (type) => () => post(type);
+    const items = [
+      { label: text.menu.openFile, onSelect: send('openFile') },
+      { separator: true },
+      { label: copy.menu.revealInOs, onSelect: send('reveal') },
+      { label: copy.menu.revealInExplorerView, onSelect: send('revealInExplorerView') },
+      { separator: true },
+      { label: text.menu.copy, onSelect: send('copyFile') },
+      { label: text.menu.copyPath, onSelect: send('copyPath') },
+      { label: text.menu.copyRelativePath, onSelect: send('copyRelativePath') },
+    ];
     return pageHeader({
-      eyebrow: text.eyebrow,
-      title: model.project || text.eyebrow,
-      facts: [{ icon: 'package', text: FILES[active], title: model.tabs[active].path }],
-      tabs: {
-        label: text.tabsLabel,
-        current: active,
-        tabs: [
-          { key: 'project', label: text.tabs.project, onSelect: select('project') },
-          { key: 'local', label: text.tabs.local, onSelect: select('local') },
-          {
-            key: 'yaml',
-            label: text.tabs.yaml,
-            disabled: !hasFile,
-            title: hasFile ? text.yaml.open : text.yaml.noLocal,
-            onSelect: () => post('openFile'),
-          },
-        ],
-      },
-      menu: { label: text.menuLabel, items: [{ label: copy.menu.reloadFromDisk, onSelect: reload }] },
+      title: FILES[active],
+      facts: [fact],
+      menu: hasFile ? { label: text.menuLabel, items } : undefined,
     });
   }
 
@@ -250,12 +246,12 @@
   function changedNotice() {
     const state = tabs[active];
     const disk = state.disk;
-    if (!isDirty(active) || (state.base.kind === 'replace' ? disk.exists && disk.hash === state.base.hash : !disk.exists)) {
-      return null;
-    }
-    let message = text.notice.changed;
-    if (state.base.kind === 'replace' && !disk.exists) message = text.notice.deleted;
-    else if (state.base.kind === 'create') message = text.notice.created;
+    if (state.base.kind === 'replace' ? disk.exists && disk.hash === state.base.hash : !disk.exists) return null;
+    // Wording follows whether Reload would discard edits.
+    const notice = isDirty(active) ? text.notice : text.notice.clean;
+    let message = notice.changed;
+    if (state.base.kind === 'replace' && !disk.exists) message = notice.deleted;
+    else if (state.base.kind === 'create') message = notice.created;
     return ui.banner({
       tone: 'warn',
       lines: [message],

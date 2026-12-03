@@ -826,7 +826,7 @@
     if (hasIdentity) main.append(identity);
     main.append(title, meta);
     header.append(main);
-    if (bar.childNodes.length > 0) header.append(bar);
+    if (bar.children.length > 0) header.append(bar);
     return header;
   }
 
