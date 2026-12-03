@@ -421,7 +421,7 @@ const PINS: Record<TextId, Pin> = {
   'shell.sessionPanel': [undefined, 'Session'],
   'shell.configPanel': [undefined, 'Migent configuration'],
   'shell.workflowPanel': [undefined, 'Workflow'],
-  'shell.workflowPanelTitle': [{'name':'<name>'}, 'Workflow: <name>'],
+  'shell.workflowPanelTitle': [{'name':'<name>'}, '<name> workflow'],
   'shell.outputChannel': [undefined, 'Migent'],
   'shell.sessionChannel': [{'id':'<id>','label':'<label>'}, 'Migent: <id> <label>'],
   'shell.installTerminal': [undefined, 'Migent: Install CLI'],

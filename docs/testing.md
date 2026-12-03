@@ -100,6 +100,10 @@ user controls, so that mode only reports and never fails. Reports are written to
 `dist-test/probe-report-<requested-version>.json` (for example, `stable`). On Linux, run under a display server
 (`xvfb-run -a pnpm test:integration`).
 
+A passing local run prints one line per VS Code version and pass: the number of cases that passed, their total
+time and the slowest case (the real-watcher pass prints its probe case count). A failing run replays the full
+runner output.
+
 Each version runs two passes, reported separately as `[polling pass]` and `[real-watcher pass]`. The polling pass
 sets `MIGENT_IT_WATCH=poll` in the extension host, so `activate` builds `ProjectRegistry` with
 `src/vscode/pollingWatchBackend.ts` instead of `vscodeWatchBackend`. That test-only backend scans each watched folder

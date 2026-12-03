@@ -6,7 +6,19 @@ const HASH = 'a'.repeat(64);
 
 describe('parseWorkflowEditorMessage', () => {
   it('accepts every closed action name', () => {
-    for (const type of ['openFile', 'reload', 'reveal', 'run', 'duplicate', 'delete', 'pickModel'] as const) {
+    for (const type of [
+      'openFile',
+      'reload',
+      'reveal',
+      'revealInExplorerView',
+      'copyFile',
+      'copyPath',
+      'copyRelativePath',
+      'run',
+      'duplicate',
+      'delete',
+      'pickModel',
+    ] as const) {
       expect(parseWorkflowEditorMessage({ type })).toEqual({ type });
     }
   });
@@ -24,6 +36,17 @@ describe('parseWorkflowEditorMessage', () => {
     expect(parseWorkflowEditorMessage({ type: 'saveForm', form: {}, baseHash: 'A'.repeat(64) })).toBeNull();
     expect(parseWorkflowEditorMessage({ type: 'saveForm', baseHash: HASH })).toBeNull();
     expect(parseWorkflowEditorMessage({ type: 'saveForm', form: [], baseHash: HASH })).toBeNull();
+  });
+
+  it('accepts a validate request with a draft and a numeric token, and drops one without', () => {
+    expect(parseWorkflowEditorMessage({ type: 'validateForm', form: { id: 'plan' }, token: 3 })).toEqual({
+      type: 'validateForm',
+      form: { id: 'plan' },
+      token: 3,
+    });
+    expect(parseWorkflowEditorMessage({ type: 'validateForm', form: { id: 'plan' } })).toBeNull();
+    expect(parseWorkflowEditorMessage({ type: 'validateForm', form: [], token: 1 })).toBeNull();
+    expect(parseWorkflowEditorMessage({ type: 'validateForm', token: 1 })).toBeNull();
   });
 
   it('rejects unknown actions and payload types', () => {

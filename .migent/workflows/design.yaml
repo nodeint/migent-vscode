@@ -1,5 +1,5 @@
 schema_version: 8
-id: design
+id: design 2
 constraints:
   - Design only. Do not modify source code.
   - Focus on high-level structure, responsibilities, and contracts. Avoid implementation details.
@@ -26,7 +26,7 @@ stages:
       - Treat prior issue or prd artifacts as sourced input, not approval of proposed solutions.
       - Complete the design only after required answers and approvals are recorded.
       - Resolve substantive review findings when revising.
-    artifacts: [design]
+    artifacts: [ design ]
 
   - id: review_design
     role: architect_reviewer
@@ -42,7 +42,7 @@ stages:
       - approved-with-comments:
           when: The solution meets the review criteria; design_comment.md contains only observations requiring no solution changes or deferred decisions.
           navigate: complete
-          artifacts: [design_comment]
+          artifacts: [ design_comment ]
       - revise:
           when: Required corrections, unanswered solution questions, missing approvals, or risks without mitigation or explicit acceptance remain.
           navigate: design
