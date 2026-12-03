@@ -75,6 +75,7 @@ describe('parseResultsMessage', () => {
       'showLog',
       'copyId',
       'revealInExplorer',
+      'revealInExplorerView',
       'openQuestions',
       'openMetrics',
       'completeSession',

@@ -34,7 +34,7 @@ describe('shared copy', () => {
   });
 
   it('is the one place the session menu and the file-state suffixes are written', () => {
-    const wanted = [copy.menu.viewLog, copy.menu.revealInExplorer, copy.menu.reloadFromDisk, copy.file.missing];
+    const wanted = [copy.menu.viewLog, copy.menu.revealInExplorerView, copy.menu.reloadFromDisk, copy.file.missing];
     const pages = readdirSync(media, { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && entry.name !== 'shared')
       .flatMap((entry) =>

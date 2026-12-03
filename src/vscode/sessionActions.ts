@@ -11,6 +11,7 @@ export const SESSION_ACTION_COMMANDS: Partial<Record<SessionAction, string>> = {
   showLog: 'migent.session.showLog',
   copyId: 'migent.session.copyId',
   revealInExplorer: 'migent.session.revealInExplorer',
+  revealInExplorerView: 'migent.session.revealInExplorerView',
   openQuestions: 'migent.session.openQuestions',
   completeSession: 'migent.session.complete',
   renameSession: 'migent.session.rename',

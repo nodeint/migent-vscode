@@ -19,22 +19,6 @@
     return { intent: 'sessionAction', action: name };
   }
 
-  function menuFor(model) {
-    switch (model.tab) {
-      case 'overview':
-        return [{ label: text.menu.openQuestions, onSelect: () => page.send(sessionAction('openQuestions')) }];
-      case 'metrics':
-        return [{ label: text.menu.openMetricsFile, onSelect: () => page.send({ intent: 'openMetricsFile' }) }];
-      case 'workflow':
-        return [
-          { label: text.menu.openWorkflowFile, onSelect: () => page.post({ type: 'openFile' }) },
-          { label: copy.menu.reloadFromDisk, onSelect: () => page.post({ type: 'reload' }) },
-        ];
-      default:
-        return [];
-    }
-  }
-
   function header(model) {
     const { header: data } = model;
     // Questions is always there; its badge counts the questions still waiting for an answer.
@@ -59,10 +43,10 @@
       state: data.state,
       title: data.title,
       workflowId: data.workflowId,
+      sessionId: data.sessionId,
       meta: data.meta,
       current: model.tab,
       tabs,
-      menuItems: menuFor(model),
     });
   }
 

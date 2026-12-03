@@ -116,7 +116,7 @@
       items.push({ label: text.menu.delete, onSelect: () => post('delete') });
     }
     if (model.file && model.mode !== 'new') items.push({ label: copy.menu.reloadFromDisk, onSelect: () => post('reload') });
-    if (model.file) items.push({ label: copy.menu.revealInExplorer, onSelect: () => post('reveal') });
+    if (model.file) items.push({ label: copy.menu.revealInOs, onSelect: () => post('reveal') });
     return { label: text.menuLabel, items };
   }
 

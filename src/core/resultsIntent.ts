@@ -7,6 +7,7 @@ export const SESSION_ACTIONS = [
   'showLog',
   'copyId',
   'revealInExplorer',
+  'revealInExplorerView',
   'openQuestions',
   'openMetrics',
   'answerQuestions',

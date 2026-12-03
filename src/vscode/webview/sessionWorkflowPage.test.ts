@@ -719,15 +719,16 @@ describe('Session Overview and Metrics tabs', () => {
     const tiers = (header as FakeElement).children.map((child) => (child as FakeElement).className.split(' ')[0]);
     expect(tiers).toEqual(['mg-header-row', 'mg-title', 'mg-subtitle', 'mg-tabbar']);
     const [identity, title, facts, bar] = (header as FakeElement).children as FakeElement[];
-    expect(identity.textContent).toBe('Stopped·wf');
+    expect(identity.textContent).toBe('#s·wf');
     expect(title.classList.contains('mg-title--clamp')).toBe(true);
     const chips = facts.children
       .filter((chip) => !(chip as FakeElement).classList.contains('mg-sep'))
       .map((chip) => (chip as FakeElement).textContent);
-    expect(chips[0]).toBe('Stage:plan');
-    expect(chips[1]).toBe('Elapsed:5m 0s');
-    expect(chips[2]).toMatch(/^Last updated:/);
-    expect(facts.children.filter((chip) => (chip as FakeElement).classList.contains('mg-sep'))).toHaveLength(2);
+    expect(chips[0]).toBe('Stopped');
+    expect(chips[1]).toBe('Stage:plan');
+    expect(chips[2]).toBe('Elapsed:5m 0s');
+    expect(chips[3]).toMatch(/^Last updated:/);
+    expect(facts.children.filter((chip) => (chip as FakeElement).classList.contains('mg-sep'))).toHaveLength(3);
     // Pending questions are the Questions tab's badge, not a fact.
     expect(chips.some((chip) => chip.endsWith('pending'))).toBe(false);
     const barKinds = bar.children.map((child) => (child as FakeElement).className.split(' ')[0]);
@@ -737,12 +738,22 @@ describe('Session Overview and Metrics tabs', () => {
     expect(tabNodes.map((tab) => tab.textContent)).toEqual(['Overview', 'Questions2', 'Metrics', 'Workflow', 'Task']);
     expect(tabNodes[1]?.attrs['aria-label']).toBe('Questions, 2 waiting for an answer');
     const items = bar.descendants().filter((node) => node.classList.contains('mg-menu-item'));
-    expect(items.map((item) => item.textContent).slice(0, 4)).toEqual([
+    // One menu for every tab, in three groups. The OS reveal names the file manager of the platform the page runs on
+    // (none in this DOM).
+    const list = bar.descendants().find((node) => node.classList.contains('mg-menu-list')) as FakeElement;
+    expect(list.className).toContain('mg-menu-list--end');
+    expect(list.children.map((child) => ((child as FakeElement).attrs.role === 'separator' ? '--' : (child as FakeElement).textContent))).toEqual([
       'View log',
-      'Copy session ID',
-      'Reveal in Explorer',
+      'Open metrics.json',
+      'Open workflow.yaml',
+      '--',
+      'Open Containing Folder',
+      'Reveal in Explorer View',
+      '--',
       'Rename session…',
+      'Complete session…',
     ]);
+    expect(items).toHaveLength(7);
   });
 
   it('draws an unavailable Metrics file as one banner', () => {

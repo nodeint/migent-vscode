@@ -21,6 +21,7 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "workspaceContains:.migent/config.yaml",
+    "onWebviewPanel:migent.session",
     "onWebviewPanel:migent.results",
     "onWebviewPanel:migent.sessionMetrics",
     "onWebviewPanel:migent.answerQuestions",
@@ -121,6 +122,12 @@
         "title": "Reveal Session in File Explorer",
         "category": "Migent",
         "shortTitle": "Reveal in Explorer"
+      },
+      {
+        "command": "migent.session.revealInExplorerView",
+        "title": "Reveal Session in Explorer View",
+        "category": "Migent",
+        "shortTitle": "Reveal in Explorer View"
       },
       {
         "command": "migent.sessions.showMore",
@@ -633,6 +640,10 @@
         },
         {
           "command": "migent.session.revealInExplorer",
+          "when": "false"
+        },
+        {
+          "command": "migent.session.revealInExplorerView",
           "when": "false"
         },
         {

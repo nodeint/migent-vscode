@@ -63,16 +63,13 @@ export function renderPage(webview: vscode.Webview, extensionUri: vscode.Uri, pa
 }
 
 /**
- * Editor-tab icon of a page (`media/tab-icons`): the page's codicon in the color of the session state, as in the
- * Sessions view. A tab takes an image, so every tone has a file per theme with the theme's icon color.
+ * Editor-tab icon of a Session page (`media/tab-icons`): the solid Migent logo in the color of the session state, as
+ * in the Sessions view, the same on every tab. A tab takes an image, so every tone has a file per theme with the
+ * theme's icon color.
  */
-export function tabIcon(
-  extensionUri: vscode.Uri,
-  name: 'questions' | 'results' | 'overview' | 'metrics',
-  state: string,
-): { light: vscode.Uri; dark: vscode.Uri } {
+export function tabIcon(extensionUri: vscode.Uri, state: string): { light: vscode.Uri; dark: vscode.Uri } {
   const tone = stateTone(state);
   const icon = (theme: 'light' | 'dark'): vscode.Uri =>
-    vscode.Uri.joinPath(extensionUri, 'media', 'tab-icons', `${name}-${tone}-${theme}.svg`);
+    vscode.Uri.joinPath(extensionUri, 'media', 'tab-icons', `session-${tone}-${theme}.svg`);
   return { light: icon('light'), dark: icon('dark') };
 }
