@@ -14,7 +14,6 @@ import { registerSessionPageCommands } from './vscode/commands/sessionPageComman
 import { registerTimelineCommands } from './vscode/commands/timelineCommands';
 import { ConfigPanels } from './vscode/config/panels';
 import { ReadOnlyDocsProvider } from './vscode/content/readOnlyDocs';
-import { SessionDocsProvider } from './vscode/content/sessionDocs';
 import { ContextKeys } from './vscode/contextKeys';
 import { ControlService } from './vscode/control';
 import { LogChannels } from './vscode/log/channels';
@@ -45,7 +44,6 @@ export interface MigentApi {
   workflowEditor: WorkflowEditorPanels;
   config: ConfigPanels;
   tails: TailManager;
-  sessionDocs: SessionDocsProvider;
   logs: LogChannels;
   statusBar: StatusBar;
   session: SessionPanels;
@@ -164,7 +162,6 @@ export function activate(context: vscode.ExtensionContext): MigentApi {
   const { workflowsTree, projectTree } = createProjectTrees(registry);
   const pages = createWorkflowPages(registry, capability, context.extensionUri);
   const tails = new TailManager(registry);
-  const sessionDocs = new SessionDocsProvider(tails);
   const logs = new LogChannels(registry, tails);
   const statusBar = new StatusBar(registry);
   const { submitter, replies } = createAnswers(registry, control, context);
@@ -189,7 +186,6 @@ export function activate(context: vscode.ExtensionContext): MigentApi {
     vscode.window.registerTreeDataProvider('migent.workflows', workflowsTree),
     vscode.window.registerTreeDataProvider('migent.project', projectTree),
     tails,
-    sessionDocs,
     new ReadOnlyDocsProvider(),
     logs,
     statusBar,
@@ -220,7 +216,6 @@ export function activate(context: vscode.ExtensionContext): MigentApi {
     projectTree,
     ...pages,
     tails,
-    sessionDocs,
     logs,
     statusBar,
     session,

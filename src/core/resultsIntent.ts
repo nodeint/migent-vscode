@@ -5,7 +5,6 @@ export const SESSION_ACTIONS = [
   'openResult',
   'openTask',
   'showLog',
-  'copyId',
   'revealInExplorer',
   'revealInExplorerView',
   'openQuestions',

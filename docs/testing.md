@@ -166,8 +166,8 @@ capability states and Recheck. `scripts/integration/run.mjs` creates a `migent` 
 `fake-migent.js` (run with `node`) and the test entry puts its directory first on the extension host's
 `PATH`, so the suite never uses an installed CLI; this matters on macOS, where VS Code merges the login
 shell's `PATH` ahead of the one the runner passes. The scenarios in
-`timeline.integration.test.ts` open the timeline document, append and truncate `events.jsonl`, and check
-log channels and that no tail outlives its consumer; `statusBar.integration.test.ts` checks the status bar
+`timeline.integration.test.ts` stream and release log channels, and check
+that no tail outlives its consumer; `statusBar.integration.test.ts` checks the status bar
 text and hidden state; `overview.integration.test.ts` opens the Session panel on its Overview tab from a session row
 (Completed, or Running until it completes in place), checks that
 reopening reuses the panel, that a `sessionAction` intent runs the session command for the panel's own session

@@ -81,7 +81,7 @@ inspection even when the CLI is not installed; running workflows and controlling
 3. In **Workflows**, open a workflow definition to review it, then select **Run** and provide your task.
    You can also use **Migent: Prepare Session…** to prepare a session and edit its task before **Save & Run**.
 4. Follow the session in **Sessions**. Open its Session page for outputs and controls, or use its context menu
-   to open the timeline and logs.
+   to open the log.
 5. When the session needs input, answer its questions or send a reply. When it completes, review its outputs
    and open any suggested next workflow to continue the work.
 
@@ -104,7 +104,7 @@ Start from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`):
 
 Session actions are available from session rows, context menus, and page controls according to the session's state.
 Use these controls to **Save & Run**, **Continue**, **Stop**, **Rename**, answer questions, reply to blockers, inspect results,
-or open the timeline and logs. Suggested workflow actions are available from the Results and Next step pages.
+or open the log. Suggested workflow actions are available from the Results and Next step pages.
 
 ## Extension Settings
 

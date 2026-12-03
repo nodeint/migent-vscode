@@ -440,9 +440,6 @@ const scenarios: Scenario[] = [
       await waitForSessions(env, ['s1']);
       const node = sessionNode(env, 's1');
 
-      await vscode.commands.executeCommand('migent.session.copyId', node);
-      assert.equal(await vscode.env.clipboard.readText(), 's1');
-
       await vscode.commands.executeCommand('migent.session.openTask', node);
       const taskPath = migentPath(root, 'sessions', 's1', 'task.md').toLowerCase();
       await waitFor('task.md opened', () => vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase() === taskPath);

@@ -1,7 +1,5 @@
 /** Text of virtual documents, the timeline, extension-written output channel lines and file system errors. */
 export const DOCUMENTS = {
-  'documents.noEvents': () => 'No events yet.',
-  'documents.sessionUnavailable': () => 'This session is not available in the open projects.',
   'documents.readOnly': () => 'This document is read-only.',
   'documents.unrecognized': ({ line }: { line: string }) => `--:--:-- [unrecognized] ${line}`,
   'documents.earlierEvents': ({ count }: { count: number }) => `… ${count} earlier events not shown`,

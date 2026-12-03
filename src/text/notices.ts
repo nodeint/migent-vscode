@@ -168,6 +168,8 @@ export const NOTICES = {
 
   // Sessions and files
   'file.notFound': toast('warning', ({ what, file }: { what: string; file: string }) => `Could not find ${what}: ${file}`),
+  'file.copyFailed': toast('error', ({ detail }: Detail) => `Could not copy the file to the clipboard: ${detail}`),
+  'file.copyUnsupported': toast('warning', () => 'Copying a file to the clipboard is not supported on this platform. Use Copy Path instead.'),
   'session.outputNotFound': toast('warning', ({ name }: { name: string }) => `Output not found: ${name}`),
   'session.handoffNotFound': toast('warning', ({ name }: { name: string }) => `Handoff file not found: ${name}`),
   'session.workflowNotFound': toast('warning', ({ workflow }: { workflow: string }) => `No workflow with id ${workflow} in this project.`),

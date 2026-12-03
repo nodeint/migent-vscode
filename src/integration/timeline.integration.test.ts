@@ -4,16 +4,12 @@
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 
-import * as vscode from 'vscode';
-
-import { timelineUri } from '../vscode/content/sessionDocs';
 import {
   createProject,
   type Env,
   freshLock,
   manifest,
   migentPath,
-  removeMigent,
   runScenarios,
   type Scenario,
   SETTLE_MS,
@@ -39,41 +35,7 @@ function addSession(env: Env, id: string, state: string, isRunning = false): voi
   if (isRunning) write(migentPath(env.root, 'sessions', id, 'session.lock'), freshLock());
 }
 
-async function openTimeline(env: Env, id: string): Promise<vscode.TextDocument> {
-  const project = await createProject(env);
-  return vscode.workspace.openTextDocument(timelineUri(project.key, id));
-}
-
-/** Close every editor and wait until the timeline tabs have released their tails. */
-const closeEditors = async (env: Env): Promise<void> => {
-  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-  await waitFor('tails released', () => env.api.tails.activeCount === 0);
-};
-
 const scenarios: Scenario[] = [
-  {
-    name: 'AC12: the timeline follows appends and truncation, shows unknown versions, and releases its tail',
-    async run(env) {
-      addSession(env, 's1', 'completed');
-      const events = migentPath(env.root, 'sessions', 's1', 'events.jsonl');
-      write(events, eventLine(1, 'execution.started', { summary: 'claude/sonnet' }));
-      const document = await openTimeline(env, 's1');
-      await vscode.window.showTextDocument(document);
-      assert.match(document.getText(), /plan#1 started · claude\/sonnet/);
-      assert.equal(env.api.tails.activeCount, 1);
-
-      fs.appendFileSync(events, eventLine(2, 'execution.completed'));
-      fs.appendFileSync(events, `${JSON.stringify({ v: 99, seq: 3, event: 'future' })}\n`);
-      await waitFor('live append', () => /plan#1 completed/.test(document.getText()));
-      assert.match(document.getText(), /\[unrecognized\] .*"future"/);
-
-      fs.writeFileSync(events, eventLine(1, 'execution.restarted'));
-      await waitFor('rewritten', () => /restarted/.test(document.getText()) && !/completed/.test(document.getText()));
-      await closeEditors(env);
-      await waitFor('tail released', () => env.api.tails.activeCount === 0);
-      assert.equal(env.api.sessionDocs.openCount, 0);
-    },
-  },
   {
     name: 'showLog streams a running session, stops tailing when it stops, and keeps at most 5 channels',
     async run(env) {
@@ -149,29 +111,6 @@ const scenarios: Scenario[] = [
       first.dispose();
       second.dispose();
       assert.equal(env.api.tails.activeCount, 0);
-    },
-  },
-  {
-    name: 'an open timeline survives removing and recreating the project',
-    async run(env) {
-      addSession(env, 'again', 'completed');
-      write(migentPath(env.root, 'sessions', 'again', 'events.jsonl'), eventLine(1, 'execution.started'));
-      const document = await openTimeline(env, 'again');
-      await vscode.window.showTextDocument(document);
-      assert.match(document.getText(), /started/);
-
-      removeMigent(env.root);
-      await waitFor('project gone', () => env.project() === undefined);
-      addSession(env, 'again', 'completed');
-      write(
-        migentPath(env.root, 'sessions', 'again', 'events.jsonl'),
-        eventLine(1, 'execution.restarted') + eventLine(2, 'execution.completed'),
-      );
-      await createProject(env);
-      await waitFor('re-rendered', () => /restarted/.test(document.getText()) && /completed/.test(document.getText()));
-      assert.doesNotMatch(document.getText(), /plan#1 started/);
-      await closeEditors(env);
-      await waitFor('tail released', () => env.api.tails.activeCount === 0);
     },
   },
 ];

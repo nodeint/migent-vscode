@@ -84,8 +84,8 @@ describe('QuestionBatches', () => {
     batches.attach(identity, surface());
     const execute = vi.mocked((await import('vscode')).commands.executeCommand);
     execute.mockClear();
-    await batches.handle(identity, { type: 'sessionAction', action: 'copyId' });
-    expect(execute).toHaveBeenCalledWith('migent.session.copyId', {
+    await batches.handle(identity, { type: 'sessionAction', action: 'showLog' });
+    expect(execute).toHaveBeenCalledWith('migent.session.showLog', {
       project: identity.project,
       sessionId: identity.sessionId,
     });

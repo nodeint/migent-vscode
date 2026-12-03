@@ -153,6 +153,11 @@ const PINS: Record<NoticeId, Pin> = {
     buttons: ['Complete'],
   },
   'file.notFound': { params: { what: 'Output', file: '/f' }, text: 'Could not find Output: /f', severity: 'warning' },
+  'file.copyFailed': { params: D, text: 'Could not copy the file to the clipboard: d', severity: 'error' },
+  'file.copyUnsupported': {
+    text: 'Copying a file to the clipboard is not supported on this platform. Use Copy Path instead.',
+    severity: 'warning',
+  },
   'session.outputNotFound': { params: { name: 'n' }, text: 'Output not found: n', severity: 'warning' },
   'session.handoffNotFound': { params: { name: 'n' }, text: 'Handoff file not found: n', severity: 'warning' },
   'session.workflowNotFound': {
