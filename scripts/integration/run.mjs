@@ -1,7 +1,7 @@
 /**
  * Integration test runner (@vscode/test-electron).
  *
- * Usage: node scripts/integration/run.mjs [--versions 1.93.0,stable] [--file reply] [--case "empty reply"]
+ * Usage: node scripts/integration/run.mjs [--versions 1.145.0,stable] [--file reply] [--case "empty reply"]
  * --file and --case narrow the run to matching suites/cases (case-insensitive substrings) for quick verification;
  * a filter that matches nothing fails the run.
  * Default versions: the minimum supported VS Code (engines.vscode) and the latest stable.

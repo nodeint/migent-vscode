@@ -4,7 +4,7 @@ Repository: `nodeint/migent-vscode`.
 
 ## Setup
 
-Node.js 24 and pnpm 12.6.0 (match CI); VS Code ≥1.93.0 (`package.json`). Run from repo root:
+Node.js 24 and pnpm 12.6.0 (match CI); VS Code ≥1.145.0 (`package.json`). Run from repo root:
 
 ```bash
 pnpm install --frozen-lockfile
@@ -44,7 +44,7 @@ pnpm package
 - Select cases with the [testing guide](docs/testing.md).
 - Run relevant checks after implementation; do not weaken verification to make a change pass.
 - Required CI (`.github/workflows/ci.yml`): the sequence above on macOS and Windows, with
-  integration tests on VS Code 1.93.0 and 1.145.0 (`--versions <v>`); all must pass.
+  integration tests on VS Code 1.145.0 (`--versions <v>`); all must pass.
 - Manual VSIX check: build and package, run **Extensions: Install from VSIX...** with
   `migent-vscode-<version>.vsix`, reload, open a workspace containing
   `.migent/config.yaml`, verify the changed behavior, and inspect extension-host logs.
