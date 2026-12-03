@@ -738,13 +738,22 @@ describe('Session Overview and Metrics tabs', () => {
     expect(tabNodes.map((tab) => tab.textContent)).toEqual(['Overview', 'Questions2', 'Metrics', 'Workflow', 'Task']);
     expect(tabNodes[1]?.attrs['aria-label']).toBe('Questions, 2 waiting for an answer');
     const items = bar.descendants().filter((node) => node.classList.contains('mg-menu-item'));
-    // The second item names the OS file manager, so it follows the platform the page runs on (none in this DOM).
-    expect(items.map((item) => item.textContent).slice(0, 4)).toEqual([
+    // One menu for every tab, in three groups. The OS reveal names the file manager of the platform the page runs on
+    // (none in this DOM).
+    const list = bar.descendants().find((node) => node.classList.contains('mg-menu-list')) as FakeElement;
+    expect(list.className).toContain('mg-menu-list--end');
+    expect(list.children.map((child) => ((child as FakeElement).attrs.role === 'separator' ? '--' : (child as FakeElement).textContent))).toEqual([
       'View log',
+      'Open metrics.json',
+      'Open workflow.yaml',
+      '--',
       'Open Containing Folder',
       'Reveal in Explorer View',
+      '--',
       'Rename session…',
+      'Complete session…',
     ]);
+    expect(items).toHaveLength(7);
   });
 
   it('draws an unavailable Metrics file as one banner', () => {

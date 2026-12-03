@@ -30,6 +30,8 @@
     menu: {
       label: 'More actions',
       viewLog: 'View log',
+      openMetricsFile: 'Open metrics.json',
+      openWorkflowFile: 'Open workflow.yaml',
       revealInOs: revealInOsLabel(),
       revealInExplorerView: 'Reveal in Explorer View',
       completeSession: 'Complete session…',

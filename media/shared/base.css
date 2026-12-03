@@ -349,12 +349,6 @@ body.vscode-high-contrast-light .mg-tab[aria-current='page'] {
   min-width: 0;
 }
 
-/* A page section's title carries a 3px bar on its left edge; a nested group or card head stays plain. */
-.mg-section:not(.mg-section--group):not(.mg-section--card) > .mg-section-head .mg-section-heading {
-  padding-left: var(--mg-space-3);
-  border-left: 3px solid var(--mg-focus);
-}
-
 .mg-section-title-row {
   display: flex;
   flex-wrap: wrap;
@@ -593,8 +587,21 @@ body.vscode-high-contrast-light .mg-btn {
   box-shadow: 0 2px 8px var(--vscode-widget-shadow, transparent);
 }
 
+/* `align: 'end'`: the popup's right edge meets the trigger's, so a menu at the right edge opens inward. */
+.mg-menu-list--end {
+  left: auto;
+  right: 0;
+}
+
 .mg-menu-list[hidden] {
   display: none;
+}
+
+/* A rule between groups of items. */
+.mg-menu-separator {
+  height: 1px;
+  margin: var(--mg-space-1) 0;
+  background: var(--vscode-menu-separatorBackground, var(--mg-border));
 }
 
 .mg-menu-item {

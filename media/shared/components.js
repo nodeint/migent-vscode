@@ -600,9 +600,14 @@
   let menuCount = 0;
 
   /**
-   * A menu button following the WAI-ARIA menu-button pattern.
-   * `items` is a list of `{ label, onSelect }`. Enter, Space and ArrowDown open the menu; arrows, Home
-   * and End move focus; Escape closes it and returns focus to the trigger; Tab and an outside click close it.
+   * A menu button following the WAI-ARIA menu-button pattern, for any list of actions.
+   * - `items`: `{ label, onSelect }` entries; `{ separator: true }` starts a new group. A separator at either end or
+   *   next to another is dropped, so a caller can leave a whole group out without leaving a stray line.
+   * - `align`: which edge of the trigger the popup lines up with. `start` (default) opens toward the end of the page,
+   *   `end` right-aligns the popup so it opens inward; use `end` for a trigger at the right edge.
+   * - `label` is the trigger text and `ariaLabel` names the trigger and the menu.
+   * Enter, Space and ArrowDown open the menu; arrows, Home and End move focus (separators are skipped); Escape closes it
+   * and returns focus to the trigger; Tab and an outside click close it.
    */
   function menuButton(options) {
     menuCount += 1;
@@ -614,13 +619,25 @@
     trigger.setAttribute('aria-expanded', 'false');
     trigger.setAttribute('aria-controls', menuId);
     if (options.ariaLabel) trigger.setAttribute('aria-label', options.ariaLabel);
-    const list = el('div', null, 'mg-menu-list');
+    const list = el('div', null, 'mg-menu-list' + (options.align === 'end' ? ' mg-menu-list--end' : ''));
     list.id = menuId;
     list.setAttribute('role', 'menu');
     if (options.ariaLabel) list.setAttribute('aria-label', options.ariaLabel);
     list.hidden = true;
 
-    const entries = options.items.map((item) => {
+    const entries = [];
+    let pendingSeparator = false;
+    for (const item of options.items) {
+      if (item.separator) {
+        pendingSeparator = entries.length > 0;
+        continue;
+      }
+      if (pendingSeparator) {
+        const rule = el('div', null, 'mg-menu-separator');
+        rule.setAttribute('role', 'separator');
+        list.append(rule);
+        pendingSeparator = false;
+      }
       const entry = el('button', item.label, 'mg-menu-item');
       entry.type = 'button';
       entry.tabIndex = -1;
@@ -630,8 +647,8 @@
         item.onSelect();
       });
       list.append(entry);
-      return entry;
-    });
+      entries.push(entry);
+    }
 
     function onDocumentClick(event) {
       if (!wrapper.contains(event.target)) close(false);
@@ -742,7 +759,7 @@
    * - `options.facts`: `[{ icon?, label?, text, mono?, title?, tone?, live? }]`; `label` renders `<label>: <text>` with the
    *   label muted, `icon` is optional, `live` re-computes the text twice a minute. `options.separators` joins identity items and facts with a middle dot and tightens their spacing (the Session header).
    * - `options.tabs`: `{ label, tabs, current }` as for `pageTabs`. `options.actions`: nodes between tabs and menu.
-   * - `options.menu`: `{ label, items }` for the more menu.
+   * - `options.menu`: `{ label, items }` for the more menu; its popup is `align: 'end'` so it opens inward from the right edge.
    */
   /** The decorative middle dot between header items; hidden from assistive technology. */
   function separator() {
@@ -785,7 +802,7 @@
 
     const bar = el('div', null, 'mg-tabbar');
     bar.append(pageTabs(options.tabs), ...(options.actions || []));
-    if (options.menu) bar.append(menuButton({ label: copy.kit.menuTrigger, ariaLabel: options.menu.label, items: options.menu.items }));
+    if (options.menu) bar.append(menuButton({ label: copy.kit.menuTrigger, ariaLabel: options.menu.label, items: options.menu.items, align: 'end' }));
 
     header.append(identity, title, meta, bar);
     return header;

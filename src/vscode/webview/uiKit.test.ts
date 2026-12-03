@@ -602,6 +602,28 @@ describe('UI kit builders', () => {
     expect(copied).toBe(1);
   });
 
+  it('menuButton: groups items with separators, drops stray ones, and aligns the popup to either edge', () => {
+    const { ui } = load();
+    const menuButton = ui.menuButton as unknown as (options: Record<string, unknown>) => FakeElement;
+    const noop = (): void => undefined;
+    const menu = menuButton({
+      label: '⋯',
+      items: [
+        { separator: true },
+        { label: 'A', onSelect: noop },
+        { separator: true },
+        { separator: true },
+        { label: 'B', onSelect: noop },
+        { separator: true },
+      ],
+    });
+    const [, list] = menu.children;
+    expect(list.children.map((child) => child.attrs.role)).toEqual(['menuitem', 'separator', 'menuitem']);
+    expect(list.className).toBe('mg-menu-list');
+    const aligned = menuButton({ label: '⋯', align: 'end', items: [{ label: 'A', onSelect: noop }] });
+    expect(aligned.children[1].className).toBe('mg-menu-list mg-menu-list--end');
+  });
+
   it('details facts and ruled: a quiet summary beside the heading and the top rule', () => {
     const { ui } = load();
     const node = call(ui.details, 'Advanced', { facts: ['a', '', 'b'], ruled: true });
