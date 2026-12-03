@@ -11,17 +11,18 @@ import { sessionLabel } from '../../core/sessionPresentation';
 import { nextSessionWindow } from '../../core/store';
 import { text } from '../../text';
 import type { CapabilityService } from '../capability';
+import { copyFileToClipboard } from '../copyFile';
 import { openFile, openReadOnly } from '../openFile';
 import { type PickedSession,pickSession } from '../pick';
 import type { ProjectRegistry } from '../projects';
 import type { ActiveTarget } from '../session/panels';
 import { isTreeNode } from '../views/nodes';
+import { isMetaFileNode } from '../views/projectNodes';
 import { clearSessions } from './clearSessions';
 import { deleteSession } from './deleteSession';
 
 const INFO_MESSAGE_MS = 5000;
 
-const STATUS_MESSAGE_MS = 2000;
 
 /** Command arguments are typed tree nodes; an absent or foreign argument means "ask the user". */
 interface Target {
@@ -94,6 +95,34 @@ export async function resolveWith(host: CommandHost, arg: unknown, query: Resolv
 
 export function resolve(host: CommandHost, arg: unknown, title: string): Promise<Resolved | undefined> {
   return resolveWith(host, arg, { title });
+}
+
+/** A file or folder row of the Files tree, or a workflow or config row: its path and project root. */
+function fileNodeLocation(registry: ProjectRegistry, arg: unknown): { uri: vscode.Uri; root: string } | undefined {
+  if (isMetaFileNode(arg)) {
+    const root = registry.project(arg.project)?.root;
+    return root === undefined ? undefined : { uri: vscode.Uri.file(arg.file), root };
+  }
+  if (!isTreeNode(arg)) return undefined;
+  const root = registry.project(arg.project)?.root;
+  if (root === undefined) return undefined;
+  if (arg.kind === 'leaf' && arg.view.uri !== undefined) return { uri: arg.view.uri, root };
+  if (arg.kind === 'directory') {
+    return { uri: vscode.Uri.file(path.join(sessionDir(root, arg.sessionId), arg.relativePath)), root };
+  }
+  return undefined;
+}
+
+/** What a file command acts on: the clicked file or folder, an attempt folder, else the session folder. */
+async function nodeLocation(host: CommandHost, arg: unknown): Promise<{ uri: vscode.Uri; root: string } | undefined> {
+  const direct = fileNodeLocation(host.registry, arg);
+  if (direct !== undefined) return direct;
+  const resolved = await resolve(host, arg, text('prompts.revealWhich'));
+  if (resolved === undefined) return undefined;
+  const dir = sessionDir(resolved.context.root, resolved.snapshot.sessionId);
+  const executionId = resolved.target?.executionId;
+  const folder = executionId === undefined ? dir : path.join(dir, EXECUTIONS_DIRNAME, executionId);
+  return { uri: vscode.Uri.file(folder), root: resolved.context.root };
 }
 
 async function openOutput(host: CommandHost, arg: unknown): Promise<void> {
@@ -184,23 +213,30 @@ export function registerSessionCommands(
     }),
     register('migent.session.openOutput', (arg) => openOutput(host, arg)),
     register('migent.session.openQuestions', (arg) => openQuestionsFile(host, arg)),
-    register('migent.session.copyId', async (arg) => {
-      const resolved = await resolve(host, arg, text('prompts.copyIdWhich'));
-      if (resolved === undefined) return;
-      await vscode.env.clipboard.writeText(resolved.snapshot.sessionId);
-      vscode.window.setStatusBarMessage(text('prompts.copiedId', { id: resolved.snapshot.sessionId }), STATUS_MESSAGE_MS);
-    }),
     register('migent.session.revealInExplorer', async (arg) => {
-      const resolved = await resolve(host, arg, text('prompts.revealWhich'));
-      if (resolved === undefined) return;
-      const uri = vscode.Uri.file(sessionDir(resolved.context.root, resolved.snapshot.sessionId));
-      await vscode.commands.executeCommand('revealFileInOS', uri);
+      const location = await nodeLocation(host, arg);
+      if (location !== undefined) await vscode.commands.executeCommand('revealFileInOS', location.uri);
     }),
     register('migent.session.revealInExplorerView', async (arg) => {
-      const resolved = await resolve(host, arg, text('prompts.revealWhich'));
-      if (resolved === undefined) return;
-      const uri = vscode.Uri.file(sessionDir(resolved.context.root, resolved.snapshot.sessionId));
-      await vscode.commands.executeCommand('revealInExplorer', uri);
+      const location = await nodeLocation(host, arg);
+      if (location !== undefined) await vscode.commands.executeCommand('revealInExplorer', location.uri);
+    }),
+    register('migent.session.openInTerminal', async (arg) => {
+      const location = await nodeLocation(host, arg);
+      if (location !== undefined) await vscode.commands.executeCommand('openInTerminal', location.uri);
+    }),
+    register('migent.session.copyFile', async (arg) => {
+      const location = await nodeLocation(host, arg);
+      if (location !== undefined) await copyFileToClipboard(location.uri.fsPath);
+    }),
+    register('migent.session.copyPath', async (arg) => {
+      const location = await nodeLocation(host, arg);
+      if (location !== undefined) await vscode.env.clipboard.writeText(location.uri.fsPath);
+    }),
+    register('migent.session.copyRelativePath', async (arg) => {
+      const location = await nodeLocation(host, arg);
+      if (location === undefined) return;
+      await vscode.env.clipboard.writeText(path.relative(location.root, location.uri.fsPath));
     }),
     register('migent.sessions.showMore', (arg) => {
       showMore(registry, arg);

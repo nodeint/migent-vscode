@@ -21,6 +21,8 @@ import { downloadAndUnzipVSCode, runTests } from '@vscode/test-electron';
 // An inherited ELECTRON_RUN_AS_NODE (set by some Electron-based hosts) makes VS Code start as plain Node and fail on launch.
 delete process.env.ELECTRON_RUN_AS_NODE;
 
+const SUMMARY_LINE = /^VS Code \S+ \[[\w-]+\]: .*passed/;
+
 // Locally, keep successful runs quiet and replay runner output if anything fails.
 // CI prints the runner output and each version's VS Code log for diagnosis.
 if (!process.env.MIGENT_IT_CAPTURED && !process.env.CI) {
@@ -36,7 +38,11 @@ if (!process.env.MIGENT_IT_CAPTURED && !process.env.CI) {
     process.exitCode = 1;
   });
   child.on('close', (code, signal) => {
-    if (code !== 0) {
+    if (code === 0) {
+      // A passing run stays quiet except for one summary line per version and pass (see `summarizeRun`).
+      const lines = Buffer.concat(output).toString('utf8').split(/\r?\n/);
+      for (const line of lines.filter((candidate) => SUMMARY_LINE.test(candidate))) console.log(line);
+    } else {
       for (const chunk of output) process.stderr.write(chunk);
       if (signal) console.error(`Integration tests terminated by ${signal}`);
       process.exitCode = code || 1;
@@ -114,6 +120,33 @@ for (const version of versions) {
 const outcomes = await Promise.all(runs);
 process.exit(outcomes.some((outcome) => outcome !== 0) ? 1 : 0);
 
+/**
+ * One line for a passing run: how many cases the host logged as PASS, with the slowest case. The host logs `PASS <name>
+ * (<ms> ms)` per scenario; the watcher probe logs only failures, so the real-watcher pass reports its report file.
+ */
+function summarizeRun(version, pass, hostLog, outputDir) {
+  const label = `VS Code ${version} [${pass.name}]`;
+  const passed = [...hostLog.matchAll(/^PASS (.+) \((\d+) ms\)$/gm)].map((match) => ({ name: match[1], ms: Number(match[2]) }));
+  if (passed.length === 0) {
+    const probe = readProbeCount(outputDir, version, pass.name);
+    return probe === undefined ? `${label}: passed` : `${label}: passed, ${probe} watcher probe case(s)`;
+  }
+  const slowest = passed.reduce((a, b) => (b.ms > a.ms ? b : a));
+  const total = passed.reduce((sum, item) => sum + item.ms, 0);
+  return `${label}: ${passed.length} integration case(s) passed in ${(total / 1000).toFixed(1)} s (slowest: ${slowest.name}, ${slowest.ms} ms)`;
+}
+
+/** Number of watcher probe cases the real-watcher pass reported, or undefined when there is no report. */
+function readProbeCount(outputDir, version, passName) {
+  if (passName === 'polling') return undefined;
+  const label = `${version.replace(/[^a-zA-Z0-9._-]/g, '_')}-${passName}`;
+  try {
+    return JSON.parse(readFileSync(join(outputDir, `probe-report-${label}.json`), 'utf8')).length;
+  } catch {
+    return undefined;
+  }
+}
+
 async function runVersion(version, executable, downloadError, pass) {
   const label = `${version.replace(/[^a-zA-Z0-9._-]/g, '_')}${pass.name === 'polling' ? '' : `-${pass.name}`}`;
   const outputDir = join(root, 'dist-test');
@@ -157,6 +190,9 @@ async function runVersion(version, executable, downloadError, pass) {
       stderr: log,
       extensionTestsEnv: { [pathKey]: `${bin}${delimiter}${process.env[pathKey] ?? ''}`, MIGENT_IT_CLI_BIN: bin, MIGENT_IT_TEMPLATE: template, MIGENT_IT_SCRATCH: join(scratch, 'cases'), MIGENT_IT_FAILURE_REPORT: reportPath, MIGENT_IT_WATCH: pass.watch, MIGENT_IT_PROBE_LABEL: label, MIGENT_IT_ERROR_PATH: join(outputDir, `last-error-${label}.txt`), ...(isExclude ? { MIGENT_IT_EXCLUDE: '1' } : {}), ...(fileFilter ? { MIGENT_IT_FILE: fileFilter } : {}), ...(caseFilter ? { MIGENT_IT_CASE: caseFilter } : {}) },
     });
+    log.end();
+    await finished(log);
+    console.log(summarizeRun(version, pass, readFileSync(logPath, 'utf8'), outputDir));
     return 0;
   } catch (error) {
     console.error(`VS Code ${version} [${pass.name} pass]: integration tests failed`);
@@ -182,8 +218,10 @@ async function runVersion(version, executable, downloadError, pass) {
     console.error(`Full VS Code log: ${logPath}`);
     return 1;
   } finally {
-    log.end();
-    await finished(log);
+    if (!log.writableFinished) {
+      log.end();
+      await finished(log);
+    }
     if (process.env.CI) {
       console.log(`\n=== VS Code ${version} full log ===\n${readFileSync(logPath, 'utf8')}`);
     }

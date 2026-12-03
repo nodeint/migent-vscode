@@ -12,6 +12,7 @@ const host = vi.hoisted(() => ({
   next: undefined as undefined | ((args: readonly string[]) => unknown),
   created: 0,
   revealed: 0,
+  titles: [] as string[],
 }));
 
 function fakePanel() {
@@ -57,8 +58,9 @@ vi.mock('vscode', () => ({
       host.restore = serializer.deserializeWebviewPanel;
       return { dispose: () => undefined };
     },
-    createWebviewPanel: () => {
+    createWebviewPanel: (_type: string, title: string) => {
       host.created += 1;
+      host.titles.push(title);
       return fakePanel();
     },
   },
@@ -99,6 +101,7 @@ function setup(files: Record<string, string> = { 'config.yaml': 'schema_version:
   host.next = undefined;
   host.created = 0;
   host.revealed = 0;
+  host.titles = [];
   const panels = new ConfigPanels(registry as never, capability as never, { fsPath: '/ext' } as never);
   const last = () => host.messages.filter((m) => m.type === 'model').at(-1) as { identity: Record<string, unknown>; model: Record<string, any>; transient?: Record<string, unknown> };
   return { root, panels, last };
@@ -111,13 +114,27 @@ describe('Configuration panel identity and restore', () => {
     expect(isConfigIdentity({ project: '', tab: 'project' })).toBe(false);
   });
 
-  it('opens one panel per project and reveals it on the next open', () => {
+  it('opens one panel per file and reveals it on the next open of the same file', () => {
     const { panels } = setup();
     panels.open('k');
-    panels.open('k', 'local');
+    panels.open('k');
     expect(host.created).toBe(1);
     expect(host.revealed).toBe(1);
     expect(panels.count).toBe(1);
+  });
+
+  it('opens the two files of a project as independent panels titled by file name', () => {
+    const { panels, last } = setup();
+    panels.open('k');
+    panels.open('k', 'local');
+    expect(host.created).toBe(2);
+    expect(host.revealed).toBe(0);
+    expect(panels.count).toBe(2);
+    expect(panels.has('k', 'project')).toBe(true);
+    expect(panels.has('k', 'local')).toBe(true);
+    expect(host.titles).toEqual(['config.yaml', 'config.local.yaml']);
+    expect(last().model.tab).toBe('local');
+    expect(panels.lastModel('k', 'project')?.tab).toBe('project');
   });
 
   it('restores the panel with its project and tab, and rejects a bad state', async () => {
@@ -150,6 +167,7 @@ describe('openFile', () => {
   it('opens the active scope\'s file and refuses a missing local file', async () => {
     const { panels, root } = setup();
     panels.open('k');
+    panels.open('k', 'local');
     await panels.handle('k', { type: 'openFile', tab: 'project' });
     await panels.handle('k', { type: 'openFile', tab: 'local' });
     expect(host.opened).toEqual([path.join(root, '.migent', 'config.yaml')]);
@@ -171,7 +189,7 @@ describe('Configuration save', () => {
 
   it('creates the local file without a base hash even when it exists now, and the CLI decides', async () => {
     const { panels, last } = setup({ 'config.yaml': 'schema_version: 8\n', 'config.local.yaml': 'schema_version: 8\n' });
-    panels.open('k');
+    panels.open('k', 'local');
     host.next = () => ({ kind: 'error', error: { exitCode: 2, stderr: '', stdout: JSON.stringify({ schema_version: 1, valid: false, diagnostics: [{ severity: 'error', message: 'exists', code: 'x' }] }) } });
     await panels.handle('k', { type: 'saveForm', tab: 'local', form, base: { kind: 'create' } });
     expect(host.invoked[0].args).not.toContain('--base-hash');
@@ -222,6 +240,7 @@ describe('Configuration save', () => {
   it('rejects a save with a missing or malformed intent and never creates config.yaml', async () => {
     const { panels } = setup();
     panels.open('k');
+    panels.open('k', 'local');
     host.next = () => written;
     await panels.handle('k', { type: 'saveForm', tab: 'local', form });
     await panels.handle('k', { type: 'saveForm', tab: 'local', form, base: { kind: 'replace', hash: 'x' } });

@@ -4,13 +4,16 @@
   'use strict';
 
   window.MigentConfigCopy = {
-    eyebrow: 'Migent configuration',
     loading: 'Loading the configuration…',
-    tabsLabel: 'Configuration views',
-    tabs: { project: 'Project', local: 'Local', yaml: 'YAML' },
     yaml: {
-      open: 'Open the YAML file in the editor',
-      noLocal: 'Save the Local configuration first; config.local.yaml does not exist yet',
+      open: 'Open the configuration file',
+      noLocal: 'config.local.yaml does not exist yet; saving the Local configuration creates it',
+    },
+    menu: {
+      openFile: 'Open Configuration File',
+      copy: 'Copy',
+      copyPath: 'Copy Path',
+      copyRelativePath: 'Copy Relative Path',
     },
     menuLabel: 'Configuration actions',
     saveLabel: 'Save configuration',
@@ -26,6 +29,11 @@
       changed: 'This file changed on disk. Your edits are kept; Reload discards them and adopts the file.',
       deleted: 'This file was deleted on disk. Your edits are kept; Reload discards them.',
       created: 'This file was created on disk. Your edits are kept; Reload discards them and adopts the file.',
+      clean: {
+        changed: 'This file changed on disk. Reload to show the new version.',
+        deleted: 'This file was deleted on disk. Reload to show the current state.',
+        created: 'This file was created on disk. Reload to show it.',
+      },
       reload: 'Reload',
       otherFile: (file, message) => file + ': ' + message,
       problems: (count) => count + ' problem' + (count === 1 ? '' : 's') + ' found',

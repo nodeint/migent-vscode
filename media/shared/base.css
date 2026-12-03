@@ -130,6 +130,62 @@ body {
   margin-top: var(--mg-space-4);
 }
 
+.mg-header--split {
+  display: flex;
+  gap: var(--mg-space-4);
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-bottom: var(--mg-space-4);
+  border-bottom: 1px solid var(--vscode-panel-border, var(--mg-border));
+}
+
+.mg-header--split > * + * {
+  margin-top: 0;
+}
+
+.mg-header-row > .mg-menu {
+  margin-left: auto;
+}
+
+.mg-header-row .mg-menu > .mg-btn--outline,
+.mg-header-row .mg-menu > .mg-btn--outline:hover {
+  color: var(--mg-fg);
+  background: none;
+  border-color: var(--vscode-button-border, var(--mg-border));
+}
+
+.mg-header-row .mg-menu > .mg-btn--outline:hover {
+  background: var(--vscode-toolbar-hoverBackground, var(--mg-surface));
+}
+
+.mg-header__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mg-header__main > * + * {
+  margin-top: var(--mg-space-2);
+}
+
+.mg-header__side {
+  display: flex;
+  flex: none;
+  gap: var(--mg-space-2);
+  align-items: center;
+  margin-top: var(--mg-space-1);
+}
+
+.mg-header__side .mg-menu > .mg-btn--outline,
+.mg-header__side .mg-menu > .mg-btn--outline:hover {
+  color: var(--mg-fg);
+  background: none;
+  border-color: var(--vscode-button-border, var(--mg-border));
+}
+
+.mg-header__side .mg-menu > .mg-btn--outline:hover {
+  background: var(--vscode-toolbar-hoverBackground, var(--mg-surface));
+}
+
 .mg-workflow {
   color: var(--mg-muted);
   overflow-wrap: anywhere;
@@ -578,13 +634,22 @@ body.vscode-high-contrast-light .mg-btn {
   top: 100%;
   left: 0;
   margin-top: var(--mg-space-1);
-  min-width: 180px;
-  padding: var(--mg-space-1) 0;
+  min-width: 200px;
+  padding: var(--mg-space-1);
   color: var(--vscode-menu-foreground, var(--mg-fg));
+  /* Glass, as the VS Code context menu: the menu color a little see-through over a blur of what is behind it. */
   background: var(--vscode-menu-background, var(--mg-surface));
   border: 1px solid var(--vscode-menu-border, var(--mg-border));
-  border-radius: var(--mg-radius);
-  box-shadow: 0 2px 8px var(--vscode-widget-shadow, transparent);
+  border-radius: calc(var(--mg-radius) * 2);
+  box-shadow: 0 4px 16px var(--vscode-widget-shadow, rgb(0 0 0 / 0.3));
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .mg-menu-list {
+    background: color-mix(in srgb, var(--vscode-menu-background, var(--mg-surface)) 85%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(1.2);
+    backdrop-filter: blur(16px) saturate(1.2);
+  }
 }
 
 /* `align: 'end'`: the popup's right edge meets the trigger's, so a menu at the right edge opens inward. */
@@ -600,7 +665,7 @@ body.vscode-high-contrast-light .mg-btn {
 /* A rule between groups of items. */
 .mg-menu-separator {
   height: 1px;
-  margin: var(--mg-space-1) 0;
+  margin: var(--mg-space-1) var(--mg-space-2);
   background: var(--vscode-menu-separatorBackground, var(--mg-border));
 }
 
@@ -612,14 +677,17 @@ body.vscode-high-contrast-light .mg-btn {
   color: inherit;
   background: none;
   border: 1px solid transparent;
+  border-radius: var(--mg-radius);
   padding: var(--mg-space-1) var(--mg-space-3);
   cursor: pointer;
+  transition: background-color 80ms ease-out;
 }
 
 .mg-menu-item:hover,
 .mg-menu-item:focus-visible {
   color: var(--vscode-menu-selectionForeground, inherit);
-  background: var(--vscode-menu-selectionBackground, var(--mg-hover));
+  /* A soft wash of the selection color, not the full-strength bar. */
+  background: color-mix(in srgb, var(--vscode-menu-selectionBackground, var(--mg-hover)) 55%, transparent);
 }
 
 /* List rows with trailing metadata */
@@ -834,6 +902,21 @@ button.mg-row:hover {
 
 .mg-banner--error .mg-banner__icon {
   color: var(--mg-error);
+}
+
+.mg-banner__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mg-banner__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--mg-space-2);
+  align-items: center;
+  align-self: center;
+  margin-left: var(--mg-space-2);
 }
 
 .mg-banner p {

@@ -73,7 +73,6 @@ describe('parseResultsMessage', () => {
       'openResult',
       'openTask',
       'showLog',
-      'copyId',
       'revealInExplorer',
       'revealInExplorerView',
       'openQuestions',

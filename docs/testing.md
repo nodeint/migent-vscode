@@ -100,6 +100,10 @@ user controls, so that mode only reports and never fails. Reports are written to
 `dist-test/probe-report-<requested-version>.json` (for example, `stable`). On Linux, run under a display server
 (`xvfb-run -a pnpm test:integration`).
 
+A passing local run prints one line per VS Code version and pass: the number of cases that passed, their total
+time and the slowest case (the real-watcher pass prints its probe case count). A failing run replays the full
+runner output.
+
 Each version runs two passes, reported separately as `[polling pass]` and `[real-watcher pass]`. The polling pass
 sets `MIGENT_IT_WATCH=poll` in the extension host, so `activate` builds `ProjectRegistry` with
 `src/vscode/pollingWatchBackend.ts` instead of `vscodeWatchBackend`. That test-only backend scans each watched folder
@@ -166,8 +170,8 @@ capability states and Recheck. `scripts/integration/run.mjs` creates a `migent` 
 `fake-migent.js` (run with `node`) and the test entry puts its directory first on the extension host's
 `PATH`, so the suite never uses an installed CLI; this matters on macOS, where VS Code merges the login
 shell's `PATH` ahead of the one the runner passes. The scenarios in
-`timeline.integration.test.ts` open the timeline document, append and truncate `events.jsonl`, and check
-log channels and that no tail outlives its consumer; `statusBar.integration.test.ts` checks the status bar
+`timeline.integration.test.ts` stream and release log channels, and check
+that no tail outlives its consumer; `statusBar.integration.test.ts` checks the status bar
 text and hidden state; `overview.integration.test.ts` opens the Session panel on its Overview tab from a session row
 (Completed, or Running until it completes in place), checks that
 reopening reuses the panel, that a `sessionAction` intent runs the session command for the panel's own session

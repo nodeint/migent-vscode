@@ -101,17 +101,6 @@
         "icon": "$(output)"
       },
       {
-        "command": "migent.session.showTimeline",
-        "title": "Show Session Timeline",
-        "category": "Migent"
-      },
-      {
-        "command": "migent.session.copyId",
-        "title": "Copy Session ID",
-        "category": "Migent",
-        "shortTitle": "Copy ID"
-      },
-      {
         "command": "migent.session.delete",
         "title": "Delete Session",
         "category": "Migent",
@@ -119,15 +108,35 @@
       },
       {
         "command": "migent.session.revealInExplorer",
-        "title": "Reveal Session in File Explorer",
+        "title": "Reveal in File Explorer",
         "category": "Migent",
         "shortTitle": "Reveal in Explorer"
       },
       {
         "command": "migent.session.revealInExplorerView",
-        "title": "Reveal Session in Explorer View",
+        "title": "Reveal in Explorer View",
         "category": "Migent",
         "shortTitle": "Reveal in Explorer View"
+      },
+      {
+        "command": "migent.session.openInTerminal",
+        "title": "Open in Integrated Terminal",
+        "category": "Migent"
+      },
+      {
+        "command": "migent.session.copyFile",
+        "title": "Copy",
+        "category": "Migent"
+      },
+      {
+        "command": "migent.session.copyPath",
+        "title": "Copy Path",
+        "category": "Migent"
+      },
+      {
+        "command": "migent.session.copyRelativePath",
+        "title": "Copy Relative Path",
+        "category": "Migent"
       },
       {
         "command": "migent.sessions.showMore",
@@ -472,7 +481,7 @@
       "view/item/context": [
         {
           "command": "migent.session.delete",
-          "when": "view == migent.sessions && viewItem =~ /^session./",
+          "when": "view == migent.sessions && viewItem =~ /^session\\./",
           "group": "9_delete"
         },
         {
@@ -482,33 +491,63 @@
         },
         {
           "command": "migent.session.answer",
-          "when": "view == migent.sessions && viewItem =~ /^session..*;questions(;|$)/",
+          "when": "view == migent.sessions && viewItem =~ /^session\\..*;questions(;|$)/",
           "group": "inline@3"
         },
         {
           "command": "migent.session.openQuestions",
-          "when": "view == migent.sessions && viewItem =~ /^session..*;questions(;|$)/",
+          "when": "view == migent.sessions && viewItem =~ /^session\\..*;questions(;|$)/",
           "group": "1_open@2"
         },
         {
           "command": "migent.session.openOutput",
-          "when": "view == migent.sessions && viewItem =~ /^session..*;outputs(;|$)/",
+          "when": "view == migent.sessions && viewItem =~ /^session\\..*;outputs(;|$)/",
           "group": "1_open@3"
         },
         {
           "command": "migent.session.showLog",
-          "when": "view == migent.sessions && viewItem =~ /^session./",
+          "when": "view == migent.sessions && viewItem =~ /^session\\./",
           "group": "1_open@4"
         },
         {
-          "command": "migent.session.showTimeline",
-          "when": "view == migent.sessions && viewItem =~ /^session./",
+          "command": "migent.session.revealInExplorer",
+          "when": "view == migent.sessions && viewItem =~ /^(session\\.|execution\\.)/",
           "group": "1_open@5"
         },
         {
-          "command": "migent.session.copyId",
-          "when": "view == migent.sessions && viewItem =~ /^session./",
-          "group": "2_session@1"
+          "command": "migent.session.revealInExplorerView",
+          "when": "view == migent.sessions && viewItem =~ /^(session\\.|execution\\.)/",
+          "group": "1_open@6"
+        },
+        {
+          "command": "migent.session.revealInExplorer",
+          "when": "view == migent.sessions && viewItem =~ /^(file\\.|sessionDirectory$)/",
+          "group": "1_reveal@1"
+        },
+        {
+          "command": "migent.session.revealInExplorerView",
+          "when": "view == migent.sessions && viewItem =~ /^(file\\.|sessionDirectory$)/",
+          "group": "1_reveal@2"
+        },
+        {
+          "command": "migent.session.openInTerminal",
+          "when": "view == migent.sessions && viewItem == sessionDirectory",
+          "group": "1_reveal@3"
+        },
+        {
+          "command": "migent.session.copyFile",
+          "when": "view == migent.sessions && viewItem =~ /^(file\\.|sessionDirectory$|execution\\.|session\\.)/",
+          "group": "2_copy@1"
+        },
+        {
+          "command": "migent.session.copyPath",
+          "when": "view == migent.sessions && viewItem =~ /^(file\\.|sessionDirectory$|execution\\.|session\\.)/",
+          "group": "2_copy@2"
+        },
+        {
+          "command": "migent.session.copyRelativePath",
+          "when": "view == migent.sessions && viewItem =~ /^(file\\.|sessionDirectory$|execution\\.|session\\.)/",
+          "group": "2_copy@3"
         },
         {
           "command": "migent.refresh",
@@ -517,12 +556,12 @@
         },
         {
           "command": "migent.session.start",
-          "when": "view == migent.sessions && viewItem =~ /^session.prepared/",
+          "when": "view == migent.sessions && viewItem =~ /^session\\.prepared/",
           "group": "inline@0"
         },
         {
           "command": "migent.session.cancel",
-          "when": "view == migent.sessions && viewItem =~ /^session.running/",
+          "when": "view == migent.sessions && viewItem =~ /^session\\.running/",
           "group": "inline@0"
         },
         {
@@ -549,6 +588,31 @@
           "command": "migent.workflow.delete",
           "when": "view == migent.workflows && viewItem =~ /^workflow/",
           "group": "2_manage@2"
+        },
+        {
+          "command": "migent.session.revealInExplorer",
+          "when": "(view == migent.workflows && viewItem =~ /^workflow\\./) || (view == migent.project && viewItem =~ /^config\\.(ok|invalid|unreadable)$/)",
+          "group": "3_reveal@1"
+        },
+        {
+          "command": "migent.session.revealInExplorerView",
+          "when": "(view == migent.workflows && viewItem =~ /^workflow\\./) || (view == migent.project && viewItem =~ /^config\\.(ok|invalid|unreadable)$/)",
+          "group": "3_reveal@2"
+        },
+        {
+          "command": "migent.session.copyFile",
+          "when": "(view == migent.workflows && viewItem =~ /^workflow\\./) || (view == migent.project && viewItem =~ /^config\\.(ok|invalid|unreadable)$/)",
+          "group": "4_copy@1"
+        },
+        {
+          "command": "migent.session.copyPath",
+          "when": "(view == migent.workflows && viewItem =~ /^workflow\\./) || (view == migent.project && viewItem =~ /^config\\.(ok|invalid|unreadable)$/)",
+          "group": "4_copy@2"
+        },
+        {
+          "command": "migent.session.copyRelativePath",
+          "when": "(view == migent.workflows && viewItem =~ /^workflow\\./) || (view == migent.project && viewItem =~ /^config\\.(ok|invalid|unreadable)$/)",
+          "group": "4_copy@3"
         },
         {
           "command": "migent.session.reply",
@@ -631,19 +695,27 @@
           "when": "false"
         },
         {
-          "command": "migent.session.showTimeline",
-          "when": "false"
-        },
-        {
-          "command": "migent.session.copyId",
-          "when": "false"
-        },
-        {
           "command": "migent.session.revealInExplorer",
           "when": "false"
         },
         {
           "command": "migent.session.revealInExplorerView",
+          "when": "false"
+        },
+        {
+          "command": "migent.session.openInTerminal",
+          "when": "false"
+        },
+        {
+          "command": "migent.session.copyFile",
+          "when": "false"
+        },
+        {
+          "command": "migent.session.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "migent.session.copyRelativePath",
           "when": "false"
         },
         {
@@ -738,10 +810,6 @@
         }
       ],
       "migent.results.more": [
-        {
-          "command": "migent.session.copyId",
-          "group": "1_session@1"
-        },
         {
           "command": "migent.session.revealInExplorer",
           "group": "1_session@2"

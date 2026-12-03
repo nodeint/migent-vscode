@@ -1,12 +1,27 @@
 import { isRecord } from './record';
 
-const MESSAGE_TYPES = ['openFile', 'reload', 'reveal', 'run', 'duplicate', 'delete', 'pickModel', 'saveForm'] as const;
+const MESSAGE_TYPES = [
+  'openFile',
+  'reload',
+  'reveal',
+  'revealInExplorerView',
+  'copyFile',
+  'copyPath',
+  'copyRelativePath',
+  'run',
+  'duplicate',
+  'delete',
+  'pickModel',
+  'saveForm',
+  'validateForm',
+] as const;
 
 export type WorkflowEditorMessageType = (typeof MESSAGE_TYPES)[number];
 
 export type WorkflowEditorMessage =
-  | { type: Exclude<WorkflowEditorMessageType, 'saveForm'> }
-  | { type: 'saveForm'; form: Record<string, unknown>; baseHash: string };
+  | { type: Exclude<WorkflowEditorMessageType, 'saveForm' | 'validateForm'> }
+  | { type: 'saveForm'; form: Record<string, unknown>; baseHash: string }
+  | { type: 'validateForm'; form: Record<string, unknown>; token: number };
 
 const KNOWN = new Set<string>(MESSAGE_TYPES);
 
@@ -26,6 +41,11 @@ export function parseWorkflowEditorMessage(raw: unknown): WorkflowEditorMessage 
     const { form, baseHash } = raw;
     if (!isRecord(form) || typeof baseHash !== 'string' || !BASE_HASH.test(baseHash)) return null;
     return { type: 'saveForm', form, baseHash };
+  }
+  if (known === 'validateForm') {
+    const { form, token } = raw;
+    if (!isRecord(form) || typeof token !== 'number' || !Number.isSafeInteger(token)) return null;
+    return { type: 'validateForm', form, token };
   }
   return { type: known };
 }

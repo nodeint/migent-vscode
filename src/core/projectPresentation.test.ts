@@ -41,6 +41,13 @@ describe('workflowRow', () => {
   });
 });
 
+describe('configRow (local scope)', () => {
+  it('shows a missing local file as not created, still openable', () => {
+    const row = configRow({ state: 'missing', error: null, schemaVersion: null, roles: [], agents: [] }, '.migent/config.local.yaml', 'local');
+    expect(row).toMatchObject({ label: 'config.local.yaml', description: 'not created', contextValue: 'config.local.missing' });
+  });
+});
+
 describe('configRow', () => {
   it('shows each state with a matching context value', () => {
     const path = '.migent/config.yaml';

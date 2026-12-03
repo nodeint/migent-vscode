@@ -19,6 +19,9 @@
   let transient = NO_TRANSIENT;
   const unit = draftPage.createUnit({ empty: emptyForm, normalize: normalizeForm });
   let nextFocus = null;
+  // The hash of the disk file the draft started from, and the newer disk model when the file has changed since.
+  let baseHash = '';
+  let external = null;
 
   const post = (type, payload) => page.post({ type, ...(payload || {}) });
 
@@ -33,11 +36,35 @@
   // ---------- model and repaint ----------
 
   function adopt(nextModel, nextTransient) {
-    // This page keeps a dirty draft only while the file on disk is the one the draft was started from.
-    const keepDraft = model !== null && isDirty() && model.savedHash === nextModel.savedHash;
-    model = nextModel;
+    const first = model === null;
     transient = nextTransient || NO_TRANSIENT;
-    unit.adopt(nextModel.form, keepDraft);
+    if (first || nextModel.savedHash === baseHash) {
+      // This page keeps a dirty draft only while the file on disk is the one the draft was started from.
+      const keepDraft = !first && isDirty();
+      model = nextModel;
+      baseHash = nextModel.savedHash;
+      external = null;
+      unit.adopt(nextModel.form, keepDraft);
+    } else if (draftPage.stable(window.MigentWorkflowForm.normalizeForm(nextModel.form)) === draftPage.stable(unit.form)) {
+      // The disk now holds what the page shows (its own save): follow it silently.
+      model = nextModel;
+      baseHash = nextModel.savedHash;
+      external = null;
+      unit.adopt(nextModel.form, false);
+    } else {
+      // The file changed under the page: keep the draft and offer to reload instead of replacing it.
+      model = nextModel;
+      external = nextModel;
+    }
+    paint();
+  }
+
+  function reloadFromDisk() {
+    if (external === null) return;
+    baseHash = external.savedHash;
+    unit.adopt(external.form, false);
+    external = null;
+    post('reload');
     paint();
   }
 
@@ -65,10 +92,33 @@
     trackFooter();
   }
 
-  function markEdited() {
-    // Diagnostics describe the draft that was saved; any edit makes them stale.
-    if (model !== null) model.validation = { errors: [], warnings: [] };
+  // ---------- live validation ----------
+
+  const VALIDATE_DELAY_MS = 500;
+  let validateTimer = null;
+  let validateToken = 0;
+
+  /** Ask the host to check the draft after a pause in typing; a reply for an older draft is dropped by its token. */
+  function scheduleValidation() {
+    if (validateTimer !== null) clearTimeout(validateTimer);
+    validateToken += 1;
+    validateTimer = setTimeout(() => {
+      validateTimer = null;
+      if (model !== null) post('validateForm', { form: unit.form, token: validateToken });
+    }, VALIDATE_DELAY_MS);
+  }
+
+  window.addEventListener('message', (event) => {
+    const message = event.data;
+    if (!message || message.type !== 'validation' || message.token !== validateToken || model === null) return;
+    model.validation = message.validation;
     chrome.refresh();
+  });
+
+  function markEdited() {
+    // The diagnostics on screen stay until the check of this draft answers, so an alert does not blink away mid-edit.
+    chrome.refresh();
+    scheduleValidation();
   }
 
   const designForm = window.MigentWorkflowForm.create({
@@ -108,42 +158,36 @@
 
   // ---------- header ----------
 
+  /** The workflow's more menu, in the groups of its context menu in the Workflows view. A new workflow has no file yet. */
   function workflowMenu() {
-    const items = [];
-    if (model.mode !== 'new') {
-      items.push({ label: text.menu.newSession, onSelect: () => post('run') });
-      items.push({ label: text.menu.duplicate, onSelect: () => post('duplicate') });
-      items.push({ label: text.menu.delete, onSelect: () => post('delete') });
-    }
-    if (model.file && model.mode !== 'new') items.push({ label: copy.menu.reloadFromDisk, onSelect: () => post('reload') });
-    if (model.file) items.push({ label: copy.menu.revealInOs, onSelect: () => post('reveal') });
-    return { label: text.menuLabel, items };
+    if (!model.file || model.mode === 'new') return undefined;
+    const send = (type) => () => post(type);
+    const items = [
+      { label: text.menu.openFile, onSelect: send('openFile') },
+      { separator: true },
+      { label: text.menu.duplicate, onSelect: send('duplicate') },
+      { label: text.menu.delete, onSelect: send('delete') },
+      { separator: true },
+      { label: copy.menu.revealInOs, onSelect: send('reveal') },
+      { label: copy.menu.revealInExplorerView, onSelect: send('revealInExplorerView') },
+      { separator: true },
+      { label: text.menu.copy, onSelect: send('copyFile') },
+      { label: text.menu.copyPath, onSelect: send('copyPath') },
+      { label: text.menu.copyRelativePath, onSelect: send('copyRelativePath') },
+    ];
+    return { label: text.menuLabel, items, align: 'end', outline: true };
   }
 
   function renderHeader() {
     const hasFile = Boolean(model.file) && model.mode !== 'new';
-    const facts = [];
-    if (model.file) facts.push({ icon: 'package', text: model.file, title: model.path || undefined });
-    facts.push({ icon: 'checklist', text: text.stages(unit.form.stages.length), title: text.stagesTip });
+    // The one fact is the workflow file as a link that opens it; a workflow with no file yet has none.
+    const facts = hasFile
+      ? [{ text: model.path || model.file, title: text.openFileTip, onClick: () => post('openFile') }]
+      : [];
     return pageHeader({
-      eyebrow: text.eyebrow,
       title: model.mode === 'new' ? text.newTitle : model.id || text.fallbackTitle,
       facts,
-      tabs: {
-        label: text.tabsLabel,
-        current: 'design',
-        // YAML is the file itself: the tab opens it in the VS Code editor instead of a page-made editor.
-        tabs: [
-          { key: 'design', label: text.tabs.design },
-          {
-            key: 'yaml',
-            label: text.tabs.yaml,
-            disabled: !hasFile,
-            title: hasFile ? text.yamlOpen : text.yamlNoFile,
-            onSelect: () => post('openFile'),
-          },
-        ],
-      },
+      actions: hasFile ? [ui.button(text.newSession, { kind: 'primary', onClick: () => post('run') })] : [],
       menu: workflowMenu(),
     });
   }
@@ -177,6 +221,15 @@
       nodes.push(ui.alertLine(text.notice.unsupported(model.schemaVersion === null ? text.notice.unknownSchema : model.schemaVersion), { tone: 'warn' }));
     }
     if (model.duplicateOf && model.duplicateOf.length > 0) nodes.push(ui.alertLine(text.notice.duplicate(model.id), { tone: 'warn' }));
+    if (external !== null) {
+      nodes.push(
+        ui.banner({
+          tone: 'warn',
+          lines: [isDirty() ? text.notice.changedDirty : text.notice.changed],
+          actions: [ui.button(text.notice.reload, { kind: 'secondary', onClick: reloadFromDisk })],
+        }),
+      );
+    }
     const errors = issues('errors');
     if (errors.length > 0) {
       nodes.push(ui.issueBanner({ tone: 'error', summary: copy.issues.problems(errors.length), issues: errors, resolve: resolveIssue }));
@@ -191,12 +244,13 @@
   // ---------- footer ----------
 
   function saveWorkflow() {
-    post('saveForm', { form: unit.form, baseHash: model.savedHash });
+    post('saveForm', { form: unit.form, baseHash });
   }
 
   function discardChanges() {
     unit.discard();
     paint();
+    scheduleValidation();
   }
 
   function action(label, kind, onClick, isDisabled) {
@@ -211,7 +265,7 @@
       saving: transient.saving,
       busy: transient.applying,
       canDiscard: dirty,
-      canSave: (dirty || model.mode === 'new') && issues('errors').length === 0,
+      canSave: (dirty || model.mode === 'new') && issues('errors').length === 0 && external === null,
       onDiscard: discardChanges,
       onSave: saveWorkflow,
     };

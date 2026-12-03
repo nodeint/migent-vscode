@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -40,6 +40,21 @@ describe('readSessionWorkflow', () => {
     const model = read(project(true));
     expect(model.isLocked).toBe(true);
     expect(model.ranStages).toEqual(['plan']);
+    expect(model.canSave).toBe(false);
+  });
+
+  it('reads workflow.frozen.yaml when migent removed workflow.yaml', () => {
+    const root = project(true);
+    const dir = sessionDir(root, 's1');
+    rmSync(path.join(dir, 'workflow.yaml'));
+    writeFileSync(
+      path.join(dir, 'workflow.frozen.yaml'),
+      'source_sha256: x\nworkflow:\n  schema_version: 8\n  id: a\n  stages:\n    - id: plan\n      role: dev\n',
+    );
+    const model = read(root);
+    expect(model.state).toBe('ok');
+    expect(model.form.stages.map((s) => s.id)).toEqual(['plan']);
+    expect(model.isLocked).toBe(true);
     expect(model.canSave).toBe(false);
   });
 

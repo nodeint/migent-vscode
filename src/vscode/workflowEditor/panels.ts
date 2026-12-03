@@ -22,7 +22,9 @@ import {
   EMPTY_VALIDATION,
   envelopeOf,
   EXIT_CONFLICT,
+  foldRelatedWarnings,
   runAuthoringSave,
+  runAuthoringValidate,
   SAVE_TIMEOUT_MS,
   saveFailure,
   type SaveOutcome,
@@ -154,6 +156,11 @@ function transient(error: string | null, isSaving = false): WorkflowTransient {
   return { saving: isSaving, applying: false, error };
 }
 
+/** The check of a draft against its target file name; it never writes. */
+export function validateArgs(file: string): string[] {
+  return ['workflow', 'validate', '-', '--target', file, '--format', 'yaml', '--json'];
+}
+
 /** A new file is saved without a base hash, so the CLI creates it and refuses to replace one that appeared. */
 export function saveArgs(file: string, baseHash: string | null): string[] {
   const base = ['workflow', 'save', '-', '--target', file, '--format', 'yaml'];
@@ -260,6 +267,8 @@ export class WorkflowEditorPanels implements vscode.Disposable {
     const entry = new Entry(identity, panel);
     entry.isNew = isNew;
     const key = keyOf(identity);
+    // eslint-disable-next-line no-param-reassign -- the tab icon belongs to the panel this page adopts
+    panel.iconPath = vscode.Uri.joinPath(this.#extensionUri, 'media', 'migent.svg');
     const { webview } = panel;
     this.#entries.set(key, entry);
     webview.html = renderPage(webview, this.#extensionUri, PAGE);
@@ -291,8 +300,16 @@ export class WorkflowEditorPanels implements vscode.Disposable {
       await this.#save(identity, message.form, message.baseHash);
       return;
     }
+    if (message.type === 'validateForm') {
+      await this.#validate(identity, message.form, message.token);
+      return;
+    }
     if (entry.isNew && message.type !== 'pickModel' && message.type !== 'reload') return;
-    const handlers: Record<Exclude<WorkflowEditorMessageType, 'saveForm'>, () => Promise<void> | void> = {
+    /** Run a file command of the Workflows view on this page's workflow, as its context menu does. */
+    const runOnFile = async (command: string): Promise<void> => {
+      if (file !== undefined) await vscode.commands.executeCommand(command, { kind: 'workflow', project: identity.project, file });
+    };
+    const handlers: Record<Exclude<WorkflowEditorMessageType, 'saveForm' | 'validateForm'>, () => Promise<void> | void> = {
       reload: () => {
         entry.validation = EMPTY_VALIDATION;
         entry.validationHash = null;
@@ -307,6 +324,10 @@ export class WorkflowEditorPanels implements vscode.Disposable {
       reveal: async () => {
         if (file !== undefined) await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(file));
       },
+      revealInExplorerView: () => runOnFile('migent.session.revealInExplorerView'),
+      copyFile: () => runOnFile('migent.session.copyFile'),
+      copyPath: () => runOnFile('migent.session.copyPath'),
+      copyRelativePath: () => runOnFile('migent.session.copyRelativePath'),
       run: async () => {
         if (file !== undefined) {
           await vscode.commands.executeCommand('migent.workflow.run', {
@@ -345,6 +366,27 @@ export class WorkflowEditorPanels implements vscode.Disposable {
       client: picked.model.client,
       model: picked.model.model,
     });
+  }
+
+  /**
+   * Check the page draft without writing it and answer with a `validation` message. The answer carries the page's
+   * token, so it can tell which draft it describes; a check that cannot run sends nothing.
+   */
+  async #validate(identity: WorkflowEditorIdentity, rawForm: unknown, token: number): Promise<void> {
+    const entry = this.#entries.get(keyOf(identity));
+    const context = this.#registry.project(identity.project);
+    if (entry === undefined || context === undefined || !identity.file.endsWith('.yaml')) return;
+    const launched = await usableLaunch(this.#capability, identity.project);
+    if ('message' in launched) return;
+    const draft = workflowDraftFromForm(workflowFormFromClient(rawForm), entry.lastModel?.schemaVersion ?? null);
+    const validation = await runAuthoringValidate(launched.launch, validateArgs(identity.file), {
+      cwd: context.root,
+      input: draft,
+    });
+    if (validation === null || this.#entries.get(keyOf(identity)) !== entry) return;
+    entry.validation = validation;
+    entry.validationHash = entry.lastModel?.savedHash ?? null;
+    void entry.panel.webview.postMessage({ type: 'validation', token, validation });
   }
 
   /** Save the page draft from stdin and accept only the CLI's versioned result. */
@@ -397,7 +439,7 @@ export class WorkflowEditorPanels implements vscode.Disposable {
     switch (outcome.kind) {
       case 'written':
         entry.isNew = false;
-        entry.validation = splitDiagnostics(outcome.envelope.diagnostics);
+        entry.validation = splitDiagnostics(foldRelatedWarnings(outcome.envelope.diagnostics));
         entry.validationHash = outcome.envelope.hash;
         context.catalog.reloadWorkflow(identity.file);
         this.#send(identity, true, transient(null));
@@ -406,13 +448,13 @@ export class WorkflowEditorPanels implements vscode.Disposable {
         this.#saveError(identity, text('prompts.saveNotConfirmed'));
         return;
       case 'conflict':
-        entry.validation = splitDiagnostics(outcome.envelope.diagnostics);
+        entry.validation = splitDiagnostics(foldRelatedWarnings(outcome.envelope.diagnostics));
         entry.validationHash = entry.lastModel?.savedHash ?? null;
         notifySaveFailed(text('prompts.fileChanged'));
         this.#publishLast(identity, text('prompts.fileChanged'));
         return;
       case 'invalid': {
-        entry.validation = splitDiagnostics(outcome.envelope.diagnostics);
+        entry.validation = splitDiagnostics(foldRelatedWarnings(outcome.envelope.diagnostics));
         entry.validationHash = entry.lastModel?.savedHash ?? null;
         const count = entry.validation.errors.length;
         notifySaveFailed(text('states.problemsFound', { count }));

@@ -6,9 +6,13 @@ const HASH = 'a'.repeat(64);
 
 describe('parseConfigMessage', () => {
   it('accepts a closed set that names a tab and never a path', () => {
-    expect(parseConfigMessage({ type: 'selectTab', tab: 'local' })).toEqual({ type: 'selectTab', tab: 'local' });
+    expect(parseConfigMessage({ type: 'reload', tab: 'local' })).toEqual({ type: 'reload', tab: 'local' });
+    expect(parseConfigMessage({ type: 'selectTab', tab: 'local' })).toBeNull();
     expect(parseConfigMessage({ type: 'openFile', tab: 'project', path: '/etc/passwd' })).toEqual({ type: 'openFile', tab: 'project' });
     expect(parseConfigMessage({ type: 'openFile', tab: '../x' })).toBeNull();
+    for (const type of ['reveal', 'revealInExplorerView', 'copyFile', 'copyPath', 'copyRelativePath']) {
+      expect(parseConfigMessage({ type, tab: 'local', path: '/etc/passwd' })).toEqual({ type, tab: 'local' });
+    }
     expect(parseConfigMessage({ type: 'run', tab: 'project' })).toBeNull();
   });
 

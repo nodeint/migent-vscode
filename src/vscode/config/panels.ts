@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 
 import type { AuthoringDiagnostic } from '../../core/authoring';
 import {
+  CONFIG_FILES,
   CONFIG_SCHEMA_VERSION,
   configDraftFromForm,
   type ConfigForm,
@@ -38,7 +39,7 @@ const PAGE: PageDescriptor = {
   title: text('shell.configPanel'),
 };
 
-/** The page edits one project's config; `tab` is the last tab shown, restored with the panel. */
+/** The page edits one config file of a project: `tab` names it (Project is config.yaml, Local config.local.yaml). */
 export interface ConfigIdentity {
   project: ProjectKey;
   tab: ConfigScope;
@@ -60,6 +61,9 @@ interface Transient {
   result?: { tab: ConfigScope; seq: number };
 }
 
+
+/** One page per project and file, so the two files open as independent editor tabs. */
+const keyOf = (identity: ConfigIdentity): string => `${identity.project}\u0000${identity.tab}`;
 
 const transient = (error: string | null, isSaving = false): Transient => ({ saving: isSaving, applying: false, error });
 
@@ -128,14 +132,14 @@ class Entry {
     this.#saving = false;
   }
 
-  public selectTab(tab: ConfigScope): void {
-    this.identity = { project: this.identity.project, tab };
-  }
-
   constructor(
-    public identity: ConfigIdentity,
+    public readonly identity: ConfigIdentity,
     public readonly panel: vscode.WebviewPanel,
   ) {}
+
+  public setClients(clients: ClientChoice[]): void {
+    this.clients = clients;
+  }
 
   public publish(model: ConfigModel, isForced: boolean, state?: Transient): void {
     const json = JSON.stringify(model) + JSON.stringify(this.identity) + (state === undefined ? '' : JSON.stringify(state));
@@ -143,7 +147,7 @@ class Entry {
     this.#lastJson = json;
     this.lastModel = model;
     this.revision += 1;
-    this.panel.title = text('shell.configPanel');
+    this.panel.title = text('shell.configPanelTitle', { file: CONFIG_FILES[this.identity.tab] });
     void this.panel.webview.postMessage({
       type: 'model',
       revision: this.revision,
@@ -154,9 +158,9 @@ class Entry {
   }
 }
 
-/** Configuration pages: one per project, restored by a serializer. The page requests; the host resolves every file. */
+/** Configuration pages: one per project and file, restored by a serializer. The host resolves every file. */
 export class ConfigPanels implements vscode.Disposable {
-  readonly #entries = new Map<ProjectKey, Entry>();
+  readonly #entries = new Map<string, Entry>();
   readonly #clients: ClientCatalog;
   readonly #subscriptions: vscode.Disposable[];
 
@@ -172,7 +176,7 @@ export class ConfigPanels implements vscode.Disposable {
       }),
       vscode.window.registerWebviewPanelSerializer(CONFIG_VIEW_TYPE, {
         deserializeWebviewPanel: (panel, state: unknown) => {
-          if (!isConfigIdentity(state) || this.#entries.has(state.project)) panel.dispose();
+          if (!isConfigIdentity(state) || this.#entries.has(keyOf(state))) panel.dispose();
           else {
             this.#restoreOptions(panel);
             this.#adopt(panel, state);
@@ -187,32 +191,31 @@ export class ConfigPanels implements vscode.Disposable {
     return this.#entries.size;
   }
 
-  public has(project: ProjectKey): boolean {
-    return this.#entries.has(project);
+  /** Whether a page of the project is open, for either file, or for the given one. */
+  public has(project: ProjectKey, tab?: ConfigScope): boolean {
+    if (tab !== undefined) return this.#entries.has(keyOf({ project, tab }));
+    return [...this.#entries.values()].some((entry) => entry.identity.project === project);
   }
 
-  public lastModel(project: ProjectKey): ConfigModel | null {
-    return this.#entries.get(project)?.lastModel ?? null;
+  public lastModel(project: ProjectKey, tab: ConfigScope = 'project'): ConfigModel | null {
+    return this.#entries.get(keyOf({ project, tab }))?.lastModel ?? null;
   }
 
-  /** The tab the page shows now (for tests). */
-  public tab(project: ProjectKey): ConfigScope | null {
-    return this.#entries.get(project)?.identity.tab ?? null;
-  }
-
-  /** Open the page for a project, or reveal the one that exists. */
+  /** Open the page of one file of a project, or reveal the one that exists. */
   public open(project: ProjectKey, tab: ConfigScope = 'project'): void {
-    if (!isConfigIdentity({ project, tab })) return;
-    const existing = this.#entries.get(project);
+    const identity = { project, tab };
+    if (!isConfigIdentity(identity)) return;
+    const existing = this.#entries.get(keyOf(identity));
     if (existing !== undefined) {
       existing.panel.reveal(existing.panel.viewColumn ?? vscode.ViewColumn.Active);
       return;
     }
-    const panel = vscode.window.createWebviewPanel(CONFIG_VIEW_TYPE, text('shell.configPanel'), vscode.ViewColumn.Active, {
+    const title = text('shell.configPanelTitle', { file: CONFIG_FILES[tab] });
+    const panel = vscode.window.createWebviewPanel(CONFIG_VIEW_TYPE, title, vscode.ViewColumn.Active, {
       ...this.#options(),
       retainContextWhenHidden: true,
     });
-    this.#adopt(panel, { project, tab });
+    this.#adopt(panel, identity);
   }
 
   public dispose(): void {
@@ -232,46 +235,56 @@ export class ConfigPanels implements vscode.Disposable {
 
   #adopt(panel: vscode.WebviewPanel, identity: ConfigIdentity): void {
     const entry = new Entry(identity, panel);
-    this.#entries.set(identity.project, entry);
+    this.#entries.set(keyOf(identity), entry);
     // eslint-disable-next-line no-param-reassign -- the tab icon belongs to the panel this page adopts
     panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'media', 'migent.svg');
     const { webview } = panel;
     webview.html = renderPage(webview, this.extensionUri, PAGE);
     webview.onDidReceiveMessage((raw: unknown) => {
-      void this.handle(identity.project, raw);
+      void this.handle(identity.project, raw, identity.tab);
     });
-    panel.onDidDispose(() => this.#entries.delete(identity.project));
-    this.#send(identity.project, true);
-    void this.#loadClients(identity.project);
+    panel.onDidDispose(() => this.#entries.delete(keyOf(identity)));
+    this.#send(entry, true);
+    void this.#loadClients(entry);
   }
 
-  /** Handle a page message. Public so tests can drive the intent path without a webview. */
-  public async handle(project: ProjectKey, raw: unknown): Promise<void> {
-    const entry = this.#entries.get(project);
+  /**
+   * Handle a page message. Public so tests can drive the intent path without a webview. A page is one file: its
+   * messages come from the panel's own `scope`; a test without a panel names the file in the message.
+   */
+  public async handle(project: ProjectKey, raw: unknown, scope?: ConfigScope): Promise<void> {
+    const entry = this.#entryOf(project, raw, scope);
     if (entry === undefined) return;
-    if (typeof raw === 'object' && raw !== null && (raw as { type?: unknown }).type === 'ready') {
-      this.#send(project, true);
-      return;
-    }
     const message = parseConfigMessage(raw);
     const context = this.registry.project(project);
     if (message === null || context === undefined) return;
     switch (message.type) {
       case 'ready':
-        this.#send(project, true);
-        return;
-      case 'selectTab':
-        entry.selectTab(message.tab);
-        this.#send(project, true);
+        this.#send(entry, true);
         return;
       case 'reload':
         entry.setValidation(message.tab, EMPTY_VALIDATION, null);
         this.#clients.invalidate(project);
-        void this.#loadClients(project);
-        this.#send(project, true);
+        void this.#loadClients(entry);
+        this.#send(entry, true);
         return;
       case 'openFile':
         await this.#openFile(context.root, message.tab);
+        return;
+      case 'reveal':
+        await this.#fileCommand('revealFileInOS', project, message.tab);
+        return;
+      case 'revealInExplorerView':
+        await this.#fileCommand('migent.session.revealInExplorerView', project, message.tab);
+        return;
+      case 'copyFile':
+        await this.#fileCommand('migent.session.copyFile', project, message.tab);
+        return;
+      case 'copyPath':
+        await this.#fileCommand('migent.session.copyPath', project, message.tab);
+        return;
+      case 'copyRelativePath':
+        await this.#fileCommand('migent.session.copyRelativePath', project, message.tab);
         return;
       case 'pickModel':
         await this.#pickInlineModel(project, entry, message.tab);
@@ -280,6 +293,22 @@ export class ConfigPanels implements vscode.Disposable {
         await this.#guardedSave(project, entry, message);
         return;
     }
+  }
+
+  #entryOf(project: ProjectKey, raw: unknown, scope: ConfigScope | undefined): Entry | undefined {
+    const named = typeof raw === 'object' && raw !== null ? (raw as { tab?: unknown }).tab : undefined;
+    const tab = scope ?? named;
+    return tab === 'project' || tab === 'local' ? this.#entries.get(keyOf({ project, tab })) : undefined;
+  }
+
+  /** Run a file command of the Project view on this page's file, as that row's context menu does. */
+  async #fileCommand(command: string, project: ProjectKey, scope: ConfigScope): Promise<void> {
+    const root = this.registry.project(project)?.root;
+    if (root === undefined || !readConfigTab(root, scope).exists) return;
+    const file = scope === 'project' ? configPath(root) : configLocalPath(root);
+    // `revealFileInOS` is a VS Code command that takes a Uri; the others take the Project view's row.
+    if (command === 'revealFileInOS') await vscode.commands.executeCommand(command, vscode.Uri.file(file));
+    else await vscode.commands.executeCommand(command, { kind: 'config', project, file });
   }
 
   /** A Local file that does not exist yet has nothing to open. */
@@ -305,15 +334,15 @@ export class ConfigPanels implements vscode.Disposable {
   async #pickInlineModel(project: ProjectKey, entry: Entry, tab: ConfigScope): Promise<void> {
     if (entry.clients.length === 0) {
       this.#clients.invalidate(project);
-      await this.#loadClients(project);
+      await this.#loadClients(entry);
     }
-    if (this.#entries.get(project) !== entry) return;
+    if (!this.#isOpen(entry)) return;
     if (entry.clients.length === 0) {
       this.#publishLast(entry, { error: text('prompts.noClientList') });
       return;
     }
     const picked = await pickModel(text('prompts.agentModel'), entry.clients, false);
-    if (picked === undefined || this.#entries.get(project) !== entry) return;
+    if (picked === undefined || !this.#isOpen(entry)) return;
     void entry.panel.webview.postMessage({
       type: 'modelPicked',
       tab,
@@ -361,14 +390,14 @@ export class ConfigPanels implements vscode.Disposable {
       cwd: context.root,
       input: configDraftFromForm(form, message.tab),
     });
-    if (this.#entries.get(project) === entry) this.#settle(entry, message.tab, outcome);
+    if (this.#isOpen(entry)) this.#settle(entry, message.tab, outcome);
   }
 
   #settle(entry: Entry, scope: ConfigScope, outcome: SaveOutcome): void {
     switch (outcome.kind) {
       case 'written':
         entry.record(scope, outcome.envelope.diagnostics, outcome.envelope.hash);
-        this.#send(entry.identity.project, true, {
+        this.#send(entry, true, {
           ...transient(null),
           saved: scope,
           result: entry.nextResult(scope),
@@ -421,14 +450,17 @@ export class ConfigPanels implements vscode.Disposable {
     return { ...model, tabs };
   }
 
-  async #loadClients(project: ProjectKey): Promise<void> {
-    const context = this.registry.project(project);
+  #isOpen(entry: Entry): boolean {
+    return this.#entries.get(keyOf(entry.identity)) === entry;
+  }
+
+  async #loadClients(entry: Entry): Promise<void> {
+    const context = this.registry.project(entry.identity.project);
     if (context === undefined) return;
     const clients = await this.#clients.get(context);
-    const entry = this.#entries.get(project);
-    if (entry === undefined) return;
-    entry.clients = clients;
-    this.#send(project, true);
+    if (!this.#isOpen(entry)) return;
+    entry.setClients(clients);
+    this.#send(entry, true);
   }
 
   #model(project: ProjectKey, entry: Entry): ConfigModel {
@@ -453,19 +485,17 @@ export class ConfigPanels implements vscode.Disposable {
     };
   }
 
-  #send(project: ProjectKey, isForced: boolean, state?: Transient): void {
-    const entry = this.#entries.get(project);
-    if (entry === undefined) return;
-    entry.publish(this.#withValidation(entry, this.#model(project, entry)), isForced, state);
+  #send(entry: Entry, isForced: boolean, state?: Transient): void {
+    entry.publish(this.#withValidation(entry, this.#model(entry.identity.project, entry)), isForced, state);
   }
 
   #onChange(change: MigentChange): void {
-    for (const project of this.#entries.keys()) {
+    for (const entry of this.#entries.values()) {
       const isMatch =
         change.type === 'projects' ||
         change.type === 'refresh' ||
-        (change.type === 'project' && change.kind === 'config' && change.project === project);
-      if (isMatch) this.#send(project, false);
+        (change.type === 'project' && change.kind === 'config' && change.project === entry.identity.project);
+      if (isMatch) this.#send(entry, false);
     }
   }
 }

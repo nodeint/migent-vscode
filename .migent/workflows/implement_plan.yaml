@@ -28,13 +28,13 @@ stages:
       - Select the first pending phase in plan order and require its dependencies to be complete; stop if all phases are complete and direct the human to pr. Keep this selection and base HEAD throughout the session.
       - On revision or resume, read this session's previous phase_report and review findings. Continue only its phase diff with the recorded branch and HEAD unchanged; stop on unrelated changes. Do not require a clean tree for this case.
       - Run its Verify commands, and record the fields in the phase_report artifact description.
-    artifacts: [phase_report]
+    artifacts: [ phase_report ]
     verify:
       - pnpm build
 
   - id: review_phase
     role: reviewer
-    depends_on: [implement_phase]
+    depends_on: [ implement_phase ]
     instructions:
       - Load the review and implement skills, plus the typescript, eslint, and testing skills when the work creates or changes `.ts`/`.tsx` files or tests, and the writing skill when the work creates or changes Markdown.
       - Review the selected phase against phase_report.md.
@@ -55,7 +55,7 @@ stages:
   - id: commit_phase
     role: operator
     ask: human
-    depends_on: [review_phase]
+    depends_on: [ review_phase ]
     instructions:
       - Read phase_report.md and review_phase's approval. Before a new commit, require HEAD to equal the recorded base, on the same branch with exactly the reviewed changes and no unrelated staged, unstaged, or untracked files. Stop on differences; changed code requires another review. Use only the recovery rule below when HEAD has already advanced.
       - Follow CONTRIBUTING.md for commit mechanics; do not push or open a PR. Stage files by name (never `git add -A` or `git commit -am`), inspect the staged diff, and exclude secrets and build output.
@@ -63,7 +63,7 @@ stages:
       - On retry after a commit succeeded but artifact writing failed, recover that commit only if its parent is the recorded base HEAD, its contents exactly match the approval, and the tree is clean; never create a duplicate commit.
       - Verify the new commit has the recorded base HEAD as its parent, matches the approved changes, and leaves a clean tree. Only then mark this phase complete and write phase_commit.md using the fields in its artifact description; carry forward earlier phase rows and the original plan snapshot reference.
       - Set next action to implement_plan with the next pending phase ID, or pr when all phases are complete. Both downstream suggestions are unconditional; the artifact identifies the applicable one. The human starts the next session.
-    artifacts: [phase_commit]
+    artifacts: [ phase_commit ]
 
 downstream:
   - workflow: implement_plan

@@ -3,13 +3,15 @@ import { isRecord } from './record';
 
 const SCOPES = ['project', 'local'] as const;
 
-const SIMPLE = ['ready', 'reload', 'openFile', 'pickModel'] as const;
+/** The file actions of the more menu, as in the workflow page's. They act on the page's own file. */
+export const FILE_ACTIONS = ['reveal', 'revealInExplorerView', 'copyFile', 'copyPath', 'copyRelativePath'] as const;
+
+const SIMPLE = ['ready', 'reload', 'openFile', 'pickModel', ...FILE_ACTIONS] as const;
 
 /** Whether a save creates the file or replaces the one the draft was started from. Never derived by the host. */
 export type SaveBase = { kind: 'replace'; hash: string } | { kind: 'create' };
 
 export type ConfigMessage =
-  | { type: 'selectTab'; tab: ConfigScope }
   | { type: (typeof SIMPLE)[number]; tab: ConfigScope }
   | { type: 'saveForm'; tab: ConfigScope; form: Record<string, unknown>; base: SaveBase };
 
@@ -36,7 +38,6 @@ export function parseConfigMessage(raw: unknown): ConfigMessage | null {
   if (!isRecord(raw) || typeof raw.type !== 'string') return null;
   const tab = scopeOf(raw.tab);
   if (tab === null) return null;
-  if (raw.type === 'selectTab') return { type: 'selectTab', tab };
   const simple = SIMPLE.find((type) => type === raw.type);
   if (simple !== undefined) return { type: simple, tab };
   if (raw.type === 'saveForm') {

@@ -325,10 +325,17 @@ const text = (page: ReturnType<typeof load>): string => page.doc.root.textConten
 describe('Configuration page', () => {
   it('shows one tab per file and an empty local draft that a first save creates without a hash', () => {
     const page = load();
-    page.deliver(model());
-    page.button('Local')?.click();
+    page.deliver(model({}, {}, 'local'));
     expect(text(page)).toContain('config.local.yaml does not exist yet');
-    expect(page.button('YAML')?.disabled).toBe(true);
+    // No tabs or YAML button: the title names the file and its path is a link only once the file exists.
+    expect(page.button('Local')).toBeUndefined();
+    expect(page.button('Project')).toBeUndefined();
+    expect(page.button('YAML')).toBeUndefined();
+    expect(text(page)).toContain('config.local.yaml');
+    expect(page.button('.migent/x')).toBeUndefined();
+    page.deliver(model({}, {}, 'project'));
+    expect(page.button('.migent/x')).toBeDefined();
+    page.deliver(model({}, {}, 'local'));
     page.button('Add agent')?.click();
     page.at('agents.0.name')?.enter('quick');
     page.button('Save configuration')?.click();
@@ -348,24 +355,46 @@ describe('Configuration page', () => {
     const page = load();
     page.deliver(model());
     page.at('roles.0.description')?.enter('edited');
-    page.button('Local')?.click();
-    page.button('Project')?.click();
+    page.deliver(model({}, {}, 'local'));
+    page.deliver(model({}, {}, 'project'));
     expect(page.at('roles.0.description')?.value).toBe('edited');
     expect(page.button('Save configuration')?.disabled).toBe(false);
   });
 
-  it('adopts a changed file into a clean tab and keeps a dirty draft with its original base', () => {
+  it('offers the file actions of the Project view in the more menu, in groups', () => {
     const page = load();
     page.deliver(model());
-    page.deliver(model({ hash: HASH2, form: form({ roles: [{ name: 'dev', description: 'external', responsibilities: [], agent: { mode: 'absent' }, extra: {} }] }) }));
-    expect(page.at('roles.0.description')?.value).toBe('external');
+    const labels = ['Open Configuration File', 'Reveal in', 'Reveal in Explorer View', 'Copy', 'Copy Path', 'Copy Relative Path'];
+    const menu = page.find((node) => node.classList.contains('mg-menu'));
+    const shown = menu?.descendants().map((node) => node.textContent) ?? [];
+    for (const label of labels) expect(shown.some((entry) => entry.startsWith(label))).toBe(true);
+    expect(shown.some((entry) => entry === 'Reload from disk')).toBe(false);
+  });
 
+  it('offers Reload for a changed file on a clean tab and adopts it only on Reload', () => {
+    const page = load();
+    page.deliver(model());
+    const external = form({ roles: [{ name: 'dev', description: 'external', responsibilities: [], agent: { mode: 'absent' }, extra: {} }] });
+    page.deliver(model({ hash: HASH2, form: external }));
+    expect(text(page)).toContain('Reload to show the new version');
+    expect(page.at('roles.0.description')?.value).not.toBe('external');
+    expect(page.button('Reload from disk')).toBeUndefined();
+
+    page.button('Reload')?.click();
+    expect(page.at('roles.0.description')?.value).toBe('external');
+    expect(text(page)).not.toContain('changed on disk');
+    expect(page.posted.some((message) => message.type === 'reload')).toBe(true);
+  });
+
+  it('keeps a dirty draft with its original base when the file changes', () => {
+    const page = load();
+    page.deliver(model());
     page.at('roles.0.description')?.enter('mine');
-    page.deliver(model({ hash: HASH }));
-    expect(text(page)).toContain('changed on disk');
+    page.deliver(model({ hash: HASH2 }));
+    expect(text(page)).toContain('Your edits are kept');
     expect(page.at('roles.0.description')?.value).toBe('mine');
     page.button('Save configuration')?.click();
-    expect(page.saves().at(-1)).toMatchObject({ base: { kind: 'replace', hash: HASH2 } });
+    expect(page.saves().at(-1)).toMatchObject({ base: { kind: 'replace', hash: HASH } });
   });
 
   it('keeps a replace intent for a draft whose file was deleted, and a create intent when a file appeared', () => {
@@ -378,11 +407,10 @@ describe('Configuration page', () => {
     expect(page.saves().at(-1)).toMatchObject({ base: { kind: 'replace', hash: HASH } });
 
     const other = load();
-    other.deliver(model());
-    other.button('Local')?.click();
+    other.deliver(model({}, {}, 'local'));
     other.button('Add agent')?.click();
     other.at('agents.0.name')?.enter('q');
-    other.deliver(model({}, { exists: true, hash: HASH2, state: 'ok' }));
+    other.deliver(model({}, { exists: true, hash: HASH2, state: 'ok' }, 'local'));
     expect(text(other)).toContain('created on disk');
     other.button('Save configuration')?.click();
     expect(other.saves().at(-1)).toMatchObject({ tab: 'local', base: { kind: 'create' } });
@@ -425,9 +453,8 @@ describe('Configuration page', () => {
 
   it('labels a diagnostic of the other layer with its file and does not mark a control', () => {
     const page = load();
-    page.deliver(model());
-    page.button('Local')?.click();
-    page.deliver(model({}, { validation: { errors: [{ path: 'roles.dev.agent', message: 'missing agent', file: 'config.yaml' }], warnings: [] } }));
+    page.deliver(model({}, {}, 'local'));
+    page.deliver(model({}, { validation: { errors: [{ path: 'roles.dev.agent', message: 'missing agent', file: 'config.yaml' }], warnings: [] } }, 'local'));
     expect(text(page)).toContain('config.yaml: missing agent');
   });
 
@@ -631,9 +658,8 @@ describe('Configuration page', () => {
     expect(text(page)).not.toContain('1 problem found');
     expect(page.button('Save configuration')?.disabled).toBe(false);
 
-    page.button('Local')?.click();
-    page.deliver(model({ validation: errors }));
-    page.button('Project')?.click();
+    page.deliver(model({ validation: errors }, {}, 'local'));
+    page.deliver(model({ validation: errors }, {}, 'project'));
     expect(text(page)).not.toContain('1 problem found');
     expect(page.button('Save configuration')?.disabled).toBe(false);
   });
