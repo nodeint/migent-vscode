@@ -196,6 +196,12 @@ export function registerSessionCommands(
       const uri = vscode.Uri.file(sessionDir(resolved.context.root, resolved.snapshot.sessionId));
       await vscode.commands.executeCommand('revealFileInOS', uri);
     }),
+    register('migent.session.revealInExplorerView', async (arg) => {
+      const resolved = await resolve(host, arg, text('prompts.revealWhich'));
+      if (resolved === undefined) return;
+      const uri = vscode.Uri.file(sessionDir(resolved.context.root, resolved.snapshot.sessionId));
+      await vscode.commands.executeCommand('revealInExplorer', uri);
+    }),
     register('migent.sessions.showMore', (arg) => {
       showMore(registry, arg);
     }),

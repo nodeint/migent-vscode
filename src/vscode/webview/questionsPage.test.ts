@@ -361,10 +361,9 @@ describe('Questions page', () => {
       { type: 'intent', intent: 'selectTab', tab: 'metrics' },
     ]);
     expect(page.doc.root.descendants().some((node) => node.textContent === 'implement')).toBe(true);
-    const badge = page.doc.root.descendants().find((node) => node.className.startsWith('mg-status '));
-    expect(badge?.textContent).toBe('Question');
     const facts = page.doc.root.descendants().filter((node) => node.className.includes('mg-meta-item'));
     expect(facts.map((fact) => fact.textContent)).toEqual([
+      'Question',
       'Stage:plan',
       'Elapsed:9m 48s',
       expect.stringMatching(/^Last updated:.* ago$/),

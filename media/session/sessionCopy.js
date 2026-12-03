@@ -8,7 +8,6 @@
   window.MigentSessionCopy = {
     /** The extra items of the more menu, by the tab that adds them. */
     menu: {
-      openQuestions: 'Open questions',
       openMetricsFile: 'Open metrics.json',
       openWorkflowFile: 'Open workflow.yaml',
     },

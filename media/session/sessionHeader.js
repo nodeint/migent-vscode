@@ -68,7 +68,7 @@
   /**
    * The session page header, `pageHeader` over the session's data, in four tiers: status badge with the workflow id
    * (`options.workflowId`), the title (at most two lines, full text in its tooltip), metadata and one row with the
-   * page tabs followed by the more menu (View log, Copy session ID, Reveal in Explorer, then
+   * page tabs followed by the more menu (View log, the OS reveal, Reveal in Explorer View, then
    * `options.menuItems`).
    * - `options.state`: a session state name, or `{ icon, tone, text }` for a page with its own states.
    * - Metadata is `options.meta`, the model's `SessionMeta`, and the same on every page (see `sessionFacts`).
@@ -78,20 +78,22 @@
    */
   function sessionHeader(page, options) {
     const send = (name) => () => (options.sendAction ? options.sendAction(name) : page.send(sessionAction(name)));
+    // The status leads the metadata row; the identity row names the session by its id and workflow.
+    const badge = stateBadge(options.state);
     return ui.pageHeader({
-      state: stateBadge(options.state),
+      id: options.sessionId ? '#' + options.sessionId : undefined,
       label: options.workflowId,
       title: options.title,
       clamp: true,
       separators: true,
-      facts: sessionFacts(options.meta),
+      facts: [{ icon: badge.icon, tone: badge.tone, text: badge.text }, ...sessionFacts(options.meta)],
       tabs: { label: copy.tabsLabel, tabs: options.tabs, current: options.current },
       menu: {
         label: copy.menu.label,
         items: [
           { label: copy.menu.viewLog, onSelect: send('showLog') },
-          { label: copy.menu.copySessionId, onSelect: send('copyId') },
-          { label: copy.menu.revealInExplorer, onSelect: send('revealInExplorer') },
+          { label: copy.menu.revealInOs, onSelect: send('revealInExplorer') },
+          { label: copy.menu.revealInExplorerView, onSelect: send('revealInExplorerView') },
           { label: copy.menu.renameSession, onSelect: send('renameSession') },
           ...(options.meta && options.meta.canComplete ? [{ label: copy.menu.completeSession, onSelect: send('completeSession') }] : []),
           ...(options.menuItems || []),

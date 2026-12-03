@@ -4,6 +4,14 @@
 (function () {
   'use strict';
 
+  /** The name of the OS file manager, as VS Code words it: File Explorer, Finder, or a containing folder. */
+  function revealInOsLabel() {
+    const platform = (typeof navigator === 'undefined' ? '' : (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '').toLowerCase();
+    if (platform.includes('mac')) return 'Reveal in Finder';
+    if (platform.includes('win')) return 'Reveal in File Explorer';
+    return 'Open Containing Folder';
+  }
+
   const copy = {
     /** The page tabs of the session header, by page key. */
     tab: {
@@ -22,8 +30,8 @@
     menu: {
       label: 'More actions',
       viewLog: 'View log',
-      copySessionId: 'Copy session ID',
-      revealInExplorer: 'Reveal in Explorer',
+      revealInOs: revealInOsLabel(),
+      revealInExplorerView: 'Reveal in Explorer View',
       completeSession: 'Complete session…',
       renameSession: 'Rename session…',
       reloadFromDisk: 'Reload from disk',

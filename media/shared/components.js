@@ -737,7 +737,7 @@
    * The header every page shares, in four tiers: the identity row, the title, the facts and one row with the page
    * tabs, the page's own actions and the more menu.
    * - `options.state`: `{ icon, tone, text }` for the status badge; or `options.eyebrow`, a plain label for a page
-   *   that has no state. `options.label` is an optional secondary label (the workflow id).
+   *   that has no state; or `options.id`, a plain muted identifier. `options.label` is an optional secondary label (the workflow id).
    * - `options.title`; `options.clamp` limits it to two lines and puts the full text in its tooltip.
    * - `options.facts`: `[{ icon?, label?, text, mono?, title?, tone?, live? }]`; `label` renders `<label>: <text>` with the
    *   label muted, `icon` is optional, `live` re-computes the text twice a minute. `options.separators` joins identity items and facts with a middle dot and tightens their spacing (the Session header).
@@ -757,8 +757,9 @@
     const identity = el('div', null, 'mg-header-row');
     if (options.state) identity.append(statusIndicator(options.state));
     else if (options.eyebrow) identity.append(el('span', options.eyebrow, 'mg-eyebrow'));
+    else if (options.id) identity.append(el('span', options.id, 'mg-workflow'));
     if (options.label) {
-      if (options.separators && (options.state || options.eyebrow)) identity.append(separator());
+      if (options.separators && (options.state || options.eyebrow || options.id)) identity.append(separator());
       identity.append(el('span', options.label, 'mg-workflow'));
     }
 

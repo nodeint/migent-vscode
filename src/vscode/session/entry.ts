@@ -71,13 +71,6 @@ export interface EntryInit {
   extensionUri: vscode.Uri;
 }
 
-/** The editor-tab icon file of a tab; the Workflow tab has no icon of its own. */
-function iconOf(tab: SessionTab): 'questions' | 'overview' | 'metrics' {
-  if (tab === 'questions') return 'questions';
-  if (tab === 'metrics') return 'metrics';
-  return 'overview';
-}
-
 /** One open Session panel and what was last posted to it. */
 export class Entry {
   public readonly project: ProjectKey;
@@ -168,7 +161,7 @@ export class Entry {
     this.lastModel = model;
     if (isChanged) this.revision += 1;
     this.panel.title = sessionPageTitle(model.header);
-    this.panel.iconPath = tabIcon(this.#extensionUri, iconOf(model.tab), model.header.state);
+    this.panel.iconPath = tabIcon(this.#extensionUri, model.header.state);
     void this.panel.webview.postMessage({
       type: 'model',
       revision: this.revision,

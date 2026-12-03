@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The Session page header is redesigned: the top row shows the session id and the workflow, and the status leads the
+  metadata row. The editor tab shows the solid Migent logo, colored by the session state, on every tab. A disabled
+  Questions tab no longer highlights on hover. The more menu drops Copy session ID and Open questions, names the OS
+  file manager for the platform (File Explorer, Finder or Containing Folder) and adds Reveal in Explorer View. Session
+  tabs are restored when VS Code restarts.
+  ([#109](https://github.com/nodeint/migent-vscode/pull/109))
+
 - The Session Questions tab matches Overview and Metrics: the attempt bar sits on a card surface and each question
   card leads with its number and lines its options up with its title. The Questions tab now shows a badge in the warning
   tone with the number of questions waiting for an answer, on every Session tab. The read-only previous draft is no longer

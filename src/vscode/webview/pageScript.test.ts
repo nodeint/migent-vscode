@@ -239,14 +239,12 @@ describe('icon vocabulary', () => {
     expect(fromPage).toEqual(DISPLAY_STATE_TONES);
   });
 
-  it('has a tab icon file per page, tone and theme, and treats other names as muted', () => {
+  it('has a tab icon file per tone and theme, and treats other names as muted', () => {
     const tones = new Set(Object.values(DISPLAY_STATE_TONES));
-    for (const page of ['questions', 'overview', 'metrics']) {
-      for (const tone of tones) {
-        for (const theme of ['light', 'dark']) {
-          const file = path.join(__dirname, '../../../media/tab-icons', `${page}-${tone}-${theme}.svg`);
-          expect(existsSync(file), file).toBe(true);
-        }
+    for (const tone of tones) {
+      for (const theme of ['light', 'dark']) {
+        const file = path.join(__dirname, '../../../media/tab-icons', `session-${tone}-${theme}.svg`);
+        expect(existsSync(file), file).toBe(true);
       }
     }
     expect(stateTone('Completed')).toBe('ok');

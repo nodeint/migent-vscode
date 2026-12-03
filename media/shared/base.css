@@ -246,8 +246,14 @@ body {
   cursor: pointer;
 }
 
-.mg-tab:hover {
+.mg-tab:hover:not(:disabled) {
   color: var(--vscode-panelTitle-activeForeground, var(--mg-fg));
+}
+
+/* A tab with nothing to show: dimmed, no hover and no pointer, so it reads as unavailable and not as broken. */
+.mg-tab:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .mg-tab[aria-current='page'] {
