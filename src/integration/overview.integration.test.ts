@@ -294,6 +294,8 @@ const scenarios: Scenario[] = [
       const taskFile = path.join(env.root, '.migent', 'sessions', SOURCE, 'task.md');
       await vscode.window.showTextDocument(vscode.Uri.file(taskFile), { preview: false });
       await waitFor('editor focused', () => same(activeFile(), taskFile) && env.api.session.activeTarget() === undefined);
+      // The first summary read posts once more when it settles, which can land after the quiet window below.
+      await waitFor('first summary read settled', () => overviewOf(env, source)?.isDigestLoading === false);
       const baseline = await settledRevision(env, source);
 
       // An unrelated session changes: the panel re-reads and finds nothing new, so it posts nothing.

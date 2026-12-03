@@ -2,8 +2,9 @@
 
 /* Questions tab. */
 
-/* The bar above the questions: the attempt selector on the left, the jump chips on the right. Sticks under the
-   scroll so the attempt, position and completeness stay visible in a long form; the columns stack when narrow. */
+/* The bar above the questions: the attempt selector on the left, the jump chips on the right, on a surface band
+   like the cards below it. Sticks under the scroll so the attempt, position and completeness stay visible in a
+   long form; the columns stack when narrow. */
 .q-toolbar {
   position: sticky;
   top: 0;
@@ -12,10 +13,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--mg-space-2) var(--mg-space-4);
-  margin: 0 0 var(--mg-space-3);
-  padding: var(--mg-space-2) 0;
-  background: var(--mg-bg);
-  border-bottom: 1px solid var(--mg-border);
+  margin: 0 0 var(--mg-space-4);
+  padding: var(--mg-space-2) var(--mg-space-3);
+  background: var(--mg-surface);
+  border: 1px solid var(--mg-border);
+  border-radius: var(--mg-radius);
 }
 
 .q-toolbar-attempt {
@@ -68,9 +70,41 @@
   outline: 1px solid var(--mg-focus);
 }
 
-/* A question is a kit card section; the jump chips scroll it below the sticky bar. */
-.q-card {
-  scroll-margin-top: 56px;
+/* A question is a kit card section; the jump chips scroll it below the sticky bar. The number badge leads the
+   title, and the note and the body start at the title's edge, so the head and the body share one left line. */
+/* The stack around the cards already spaces them; the kit's own card-after-card margin would double the gap. Two
+   classes, so it beats `.mg-section--card + .mg-section--card`. */
+.q-card.q-card {
+  --q-lead: 24px;
+  margin: 0;
+  scroll-margin-top: 64px;
+}
+
+.q-number {
+  box-sizing: border-box;
+  flex: none;
+  width: var(--q-lead);
+  min-width: 0;
+  height: var(--q-lead);
+  font-size: 1em;
+  background: var(--mg-bg);
+  border: 1px solid var(--mg-border);
+  border-radius: var(--mg-radius-sm);
+}
+
+/* The card is recorded: a green left edge, as the Overview marks a finished item. */
+.q-card--done {
+  border-left: 3px solid var(--mg-ok);
+}
+
+/* The note sits under the title row, so it starts at the title's edge: the badge and the row gap. */
+.q-card .q-card-note {
+  margin-left: calc(var(--q-lead) + var(--mg-space-2));
+}
+
+/* Two classes, so the body's start edge beats the kit's card body padding. */
+.q-card > .q-card-body {
+  padding-left: calc(var(--mg-space-3) + var(--q-lead) + var(--mg-space-2));
 }
 
 .q-context {

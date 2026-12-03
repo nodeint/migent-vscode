@@ -353,13 +353,18 @@ export class SessionPanels implements vscode.Disposable, ActiveTarget {
    * flow; any other attempt is a read-only record from `questions.json`. Without a selection the latest waiting
    * attempt is shown, else the latest one.
    */
-  /** The model with the header's `hasQuestions`, which every tab shows (the Questions tab is disabled without). */
+  /**
+   * The model with the header's `hasQuestions`, which every tab shows (the Questions tab is disabled without), and
+   * the count of questions still waiting, which the tab's badge shows.
+   */
   #withQuestions(entry: Entry, model: SessionPageModel, known?: readonly QuestionAttempt[]): SessionPageModel {
     const attempts =
       model.tab === 'questions'
         ? model.questions.attempts
         : (known ?? attemptsOf(entry, this.#registry, questionRecords(entry, this.#registry)));
-    return { ...model, header: { ...model.header, hasQuestions: attempts.length > 0 } };
+    const waiting = attempts.reduce((total, attempt) => total + (attempt.status === 'pending' ? attempt.count : 0), 0);
+    const meta = { ...model.header.meta, pendingQuestions: waiting };
+    return { ...model, header: { ...model.header, hasQuestions: attempts.length > 0, meta } };
   }
 
   #sendQuestions(entry: Entry, isForced: boolean): void {

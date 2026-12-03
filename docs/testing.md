@@ -93,7 +93,7 @@ and, on GitHub Actions, as error annotations. Each case also logs `RUN`, `PASS` 
 VS Code log. Pass `--versions a,b` to choose versions, `--file reply` to run only suites whose
 file name contains the text (`watcherProbe` selects the probe), and `--case "empty reply"` to run only cases whose
 name contains the text (both case-insensitive, combinable; a filter that matches nothing fails, and the watcher probe
-is skipped unless `--file` names it), for example `pnpm test:integration --versions 1.93.0 --file reply`. Pass
+is skipped unless `--file` names it), for example `pnpm test:integration --versions 1.145.0 --file reply`. Pass
 `--exclude` to also set `files.watcherExclude` for `**/.migent/**`. VS Code then
 delivers no watcher events for `.migent`; this is a known limitation that the
 user controls, so that mode only reports and never fails. Reports are written to

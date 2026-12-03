@@ -153,7 +153,7 @@ function setup(root: string, current: SessionSnapshot | undefined = undefined, i
       | {
           model: {
             tab: string;
-            header: { title: string; state: string; hasQuestions?: boolean };
+            header: { title: string; state: string; hasQuestions?: boolean; meta: { pendingQuestions: number } };
             workflow?: { isLocked: boolean; canSave: boolean; validation: { errors: { message: string }[] } };
             questions?: {
               model: {
@@ -286,6 +286,15 @@ describe('SessionPanels tabs', () => {
     const asking = setup(makeRoot(false), snapshot(QUESTIONS));
     asking.panels.open(identity);
     expect(asking.last()?.model.header.hasQuestions).toBe(true);
+  });
+
+  it('counts the questions still waiting for the Questions tab badge, on every tab', () => {
+    const { panels, last } = setup(makeRoot(false), snapshot());
+    panels.open(identity);
+    expect(last()?.model.header.meta.pendingQuestions).toBe(0);
+    const asking = setup(makeRoot(false), snapshot(QUESTIONS));
+    asking.panels.open(identity);
+    expect(asking.last()?.model.header.meta.pendingQuestions).toBe(2);
   });
 
   it('lists answered attempts from questions.json and shows one as a read-only record', async () => {

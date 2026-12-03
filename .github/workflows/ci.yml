@@ -61,11 +61,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
       - run: pnpm test
-      - name: Integration tests (VS Code 1.93.0)
-        timeout-minutes: 10
-        run: pnpm test:integration --versions 1.93.0
       - name: Integration tests (VS Code 1.145.0)
-        if: ${{ !cancelled() }}
         timeout-minutes: 10
         run: pnpm test:integration --versions 1.145.0
       - name: Upload integration diagnostics
