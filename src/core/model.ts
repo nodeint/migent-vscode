@@ -23,6 +23,7 @@ export type DisplayStateName =
   | 'stopped'
   | 'cancelled'
   | 'completed'
+  | 'expired'
   | 'unknown';
 
 /** Why a session is shown as Unknown. Present only when the state is `unknown`. */

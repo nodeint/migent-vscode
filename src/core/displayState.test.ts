@@ -68,6 +68,13 @@ describe('deriveDisplayState', () => {
     expect(state({ status: asked }, localLock())).toBe('running');
   });
 
+  it('Expired: status = expired, no live lock', () => {
+    const expired = status({ status: 'expired' });
+    expect(state({ status: expired }, { kind: 'none' })).toBe('expired');
+    expect(state({ status: expired }, { kind: 'stale', reason: 'heartbeat' })).toBe('expired');
+    expect(state({ status: expired }, localLock())).toBe('running');
+  });
+
   it('Unknown carries a reason for each cause, manifest problems first', () => {
     const reason = (over: Partial<DisplayStatusInput>): string | undefined =>
       deriveDisplayState(input(over), { kind: 'none' }).unknownReason;
@@ -95,6 +102,7 @@ describe('deriveDisplayState', () => {
       ['stopped', 'debug-pause'],
       ['cancelled', 'circle-slash'],
       ['completed', 'pass'],
+      ['expired', 'clock'],
       ['unknown', 'question'],
     ];
     for (const [name, icon] of cases) {

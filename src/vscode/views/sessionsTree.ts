@@ -47,6 +47,7 @@ const STATE_COLORS: Readonly<Partial<Record<DisplayStateName, string>>> = {
   failed: 'list.errorForeground',
   blocked: 'list.warningForeground',
   question: 'list.warningForeground',
+  expired: 'list.warningForeground',
   completed: 'testing.iconPassed',
 };
 

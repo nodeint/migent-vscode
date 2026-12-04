@@ -11,6 +11,7 @@ export const DISPLAY_STATE_ICONS: Readonly<Record<DisplayStateName, string>> = {
   stopped: 'debug-pause',
   cancelled: 'circle-slash',
   completed: 'pass',
+  expired: 'clock',
   unknown: 'question',
 };
 
@@ -26,6 +27,7 @@ export const DISPLAY_STATE_TONES: Readonly<Record<DisplayStateName, StateTone>> 
   stopped: 'muted',
   cancelled: 'muted',
   completed: 'ok',
+  expired: 'warn',
   unknown: 'muted',
 };
 
@@ -91,5 +93,6 @@ function decide(input: DisplayStatusInput, lock: LockProbe): Decision {
   }
   if (sessionStatus === 'cancelled') return { state: 'cancelled' };
   if (sessionStatus === 'completed') return { state: 'completed' };
+  if (sessionStatus === 'expired') return { state: 'expired' };
   return unknown('unrecognized-status');
 }

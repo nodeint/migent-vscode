@@ -46,6 +46,7 @@ export function overviewActions(
       };
     case 'stopped':
     case 'cancelled':
+    case 'expired':
       return {
         primary: 'continue',
         secondary: [
