@@ -251,12 +251,14 @@ stages:
     }
   });
 
-  it('drops a stage prompt_cache_ttl on a form save (known limitation, tracked by a follow-up issue)', () => {
+  it('preserves a stage prompt_cache_ttl on a form save', () => {
     const text = 'schema_version: 8\nid: a\nstages:\n  - id: s\n    prompt_cache_ttl:\n      on_expired: fresh\n';
     const result = model(project({ 'a.yaml': text }), 'a.yaml');
     expect(result.state).toBe('ok');
     const body = workflowBodyFromForm(workflowFormFromClient(result.form), result.schemaVersion);
-    expect((body.stages as Record<string, unknown>[])[0]).not.toHaveProperty('prompt_cache_ttl');
+    expect((body.stages as Record<string, unknown>[])[0]).toHaveProperty('prompt_cache_ttl', {
+      on_expired: 'fresh',
+    });
   });
 
   it('reports a missing file as unreadable, never creating it', () => {
