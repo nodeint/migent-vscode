@@ -68,6 +68,7 @@ export interface WorkflowStageForm {
   max_verify: number | null;
   runWhenPaths: string[];
   decision: WorkflowRouteForm[];
+  prompt_cache_ttl?: unknown;
 }
 
 export interface WorkflowForm {

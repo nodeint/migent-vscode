@@ -171,6 +171,7 @@ function agentFields(value: unknown): Pick<WorkflowStageForm, 'agentMode' | 'age
 }
 
 function stageForm(value: unknown): WorkflowStageForm {
+  const raw = isRecord(value) ? value : {};
   const body = wireOf<CoreStage>(value) ?? {};
   const session = wireOf<ContractSession>(body.session) ?? {};
   const runWhen = wireOf<ContractRunWhen>(body.run_when) ?? {};
@@ -190,6 +191,7 @@ function stageForm(value: unknown): WorkflowStageForm {
     max_verify: numberValue(body.max_verify),
     runWhenPaths: strings(runWhen.changed_paths),
     decision: decisions(body.decision),
+    ...(raw.prompt_cache_ttl !== undefined ? { prompt_cache_ttl: raw.prompt_cache_ttl } : {}),
   };
 }
 
@@ -393,6 +395,7 @@ function clientStage(value: unknown): WorkflowStageForm {
       navigate: stringValue(route.navigate),
       artifacts: clientRouteArtifacts(route.artifacts),
     })),
+    ...(body.prompt_cache_ttl !== undefined ? { prompt_cache_ttl: body.prompt_cache_ttl } : {}),
   };
 }
 
@@ -510,6 +513,7 @@ function stageBody(stage: WorkflowStageForm): WorkflowStageDraft {
   if (stage.sessionResumeFrom !== '') body.session = { resume_from: stage.sessionResumeFrom };
   if (stage.runWhenPaths.length > 0) body.run_when = { changed_paths: stage.runWhenPaths };
   if (stage.decision.length > 0) body.decision = decisionBody(stage.decision);
+  if (stage.prompt_cache_ttl !== undefined) body.prompt_cache_ttl = stage.prompt_cache_ttl;
   return body;
 }
 

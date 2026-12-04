@@ -8,7 +8,10 @@ import type { CoreStage, CoreWorkflow } from './contractCore';
 import type { Draft } from './contractDraft';
 
 /** A stage: a draft of the contract's core stage, its inline agent the shared agent draft. */
-export type WorkflowStageDraft = Omit<Draft<CoreStage>, 'agent'> & { agent?: string | AgentDraft };
+export type WorkflowStageDraft = Omit<Draft<CoreStage>, 'agent'> & {
+  agent?: string | AgentDraft;
+  prompt_cache_ttl?: unknown;
+};
 
 /** A document: a draft of the core workflow whose stages are stage drafts. */
 export type WorkflowDraft = Omit<Draft<CoreWorkflow>, 'stages'> & { stages?: WorkflowStageDraft[] };
