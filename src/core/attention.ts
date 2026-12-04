@@ -11,6 +11,7 @@ export function groupOf(snapshot: SessionSnapshot): SessionGroup {
       return 'running';
     case 'question':
     case 'blocked':
+    case 'expired':
     case 'failed':
     case 'stopped':
     case 'unknown':
@@ -35,7 +36,13 @@ export function pendingQuestionCount(_snapshot: SessionSnapshot): number {
 export function isCounted(snapshot: SessionSnapshot): boolean {
   const { state } = snapshot.displayState;
   if (state === 'unknown') return false;
-  return state === 'blocked' || state === 'failed' || state === 'question' || pendingQuestionCount(snapshot) > 0;
+  return (
+    state === 'blocked' ||
+    state === 'failed' ||
+    state === 'question' ||
+    state === 'expired' ||
+    pendingQuestionCount(snapshot) > 0
+  );
 }
 
 /**
@@ -45,7 +52,14 @@ export function isCounted(snapshot: SessionSnapshot): boolean {
  */
 export function isRetentionExempt(snapshot: SessionSnapshot): boolean {
   const { state } = snapshot.displayState;
-  return state === 'running' || state === 'prepared' || state === 'question' || state === 'blocked' || pendingQuestionCount(snapshot) > 0;
+  return (
+    state === 'running' ||
+    state === 'prepared' ||
+    state === 'question' ||
+    state === 'blocked' ||
+    state === 'expired' ||
+    pendingQuestionCount(snapshot) > 0
+  );
 }
 
 /** Aggregate for welcome content across projects: `loading` until the first load finished. */

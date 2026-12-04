@@ -22,7 +22,7 @@ const LAST_WORKFLOW_KEY = 'migent.lastWorkflow';
 
 const isPrepared = (snapshot: SessionSnapshot): boolean => snapshot.displayState.state === 'prepared';
 const isRunning = (snapshot: SessionSnapshot): boolean => snapshot.displayState.state === 'running';
-export const CONTINUABLE = new Set(['stopped', 'cancelled', 'failed']);
+export const CONTINUABLE = new Set(['stopped', 'cancelled', 'failed', 'expired']);
 const isContinuable = (snapshot: SessionSnapshot): boolean => CONTINUABLE.has(snapshot.displayState.state);
 
 function runnable(context: ProjectContext): WorkflowEntry[] {
